@@ -8,6 +8,7 @@ using Xunit;
 
 namespace Labka.Tests;
 
+[Collection("EnergyApiCollection")]
 public class EnergyApiTests : IClassFixture<WebApplicationFactory<Program>>
 {
     private readonly HttpClient _client;
