@@ -2,8 +2,8 @@ namespace Labka.Models;
 
 public sealed class MeterReading
 {
-    public Guid Id { get; init; } = Guid.NewGuid();
-    public Guid MeterId { get; init; }
-    public DateTimeOffset RecordedAt { get; init; }
-    public decimal Value { get; init; }
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid MeterId { get; set; }
+    public DateTimeOffset RecordedAt { get; set; }
+    public decimal Value { get; set; }
 }

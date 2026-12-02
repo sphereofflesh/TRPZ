@@ -5,7 +5,7 @@ namespace Labka.Services;
 
 public interface IEnergyStore
 {
-    IReadOnlyList<Meter> GetAllMeters();
+    IReadOnlyList<Meter> GetAllMeters(string? search = null, string? type = null, MeterStatus? status = null);
     Meter? GetMeter(Guid id);
     Meter AddMeter(Meter meter);
     bool UpdateMeterStatus(Guid id, MeterStatus status);

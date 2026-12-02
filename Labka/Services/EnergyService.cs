@@ -15,32 +15,47 @@ public class EnergyService
     public IReadOnlyList<MeterDto> GetAllMeters()
     {
         return _store.GetAllMeters()
-            .Select(m => new MeterDto(
-                m.Id,
-                m.SerialNumber,
-                m.Type,
-                m.Location,
-                m.Status.ToString(),
-                m.InstalledAt,
-                m.Coefficient
-            ))
+            .Select(MapToDto)
             .ToList();
+    }
+
+    public (bool Success, string? ErrorCode, string? Message, IReadOnlyList<MeterDto>? Meters) SearchMeters(
+        string? search = null,
+        string? type = null,
+        string? status = null)
+    {
+        if (search is not null && search.Length > 100)
+        {
+            return (false, "invalid_filter", "Пошуковий запит занадто довгий (максимум 100 символів).", null);
+        }
+
+        if (type is not null && type.Length > 64)
+        {
+            return (false, "invalid_filter", "Тип ресурсу для фільтрації не може перевищувати 64 символи.", null);
+        }
+
+        MeterStatus? parsedStatus = null;
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            if (!Enum.TryParse<MeterStatus>(status.Trim(), ignoreCase: true, out var st) ||
+                !Enum.IsDefined(typeof(MeterStatus), st))
+            {
+                return (false, "invalid_filter", "Некоректний статус фільтрації. Допустимі значення: Active, Suspended, Decommissioned.", null);
+            }
+            parsedStatus = st;
+        }
+
+        var meters = _store.GetAllMeters(search, type, parsedStatus)
+            .Select(MapToDto)
+            .ToList();
+
+        return (true, null, null, meters);
     }
 
     public MeterDto? GetMeter(Guid id)
     {
         var m = _store.GetMeter(id);
-        if (m is null) return null;
-
-        return new MeterDto(
-            m.Id,
-            m.SerialNumber,
-            m.Type,
-            m.Location,
-            m.Status.ToString(),
-            m.InstalledAt,
-            m.Coefficient
-        );
+        return m is null ? null : MapToDto(m);
     }
 
     public (bool Success, string? ErrorCode, string? Message, MeterDto? Meter) RegisterMeter(RegisterMeterRequest request)
@@ -54,6 +69,9 @@ public class EnergyService
         if (string.IsNullOrWhiteSpace(request.Location))
             return (false, "invalid_location", "Місце встановлення не може бути порожнім.", null);
 
+        if (request.Notes is not null && request.Notes.Length > 500)
+            return (false, "invalid_notes", "Примітка до лічильника не може перевищувати 500 символів.", null);
+
         var coef = request.Coefficient ?? 1.0m;
         if (!ReadingRules.ValidCoefficient(coef))
             return (false, "invalid_coefficient", "Некоректний коефіцієнт лічильника (має бути > 0).", null);
@@ -66,22 +84,13 @@ public class EnergyService
             Location = request.Location.Trim(),
             Status = MeterStatus.Active,
             InstalledAt = request.InstalledAt?.ToUniversalTime() ?? DateTimeOffset.UtcNow,
-            Coefficient = coef
+            Coefficient = coef,
+            Notes = string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim()
         };
 
         _store.AddMeter(meter);
 
-        var dto = new MeterDto(
-            meter.Id,
-            meter.SerialNumber,
-            meter.Type,
-            meter.Location,
-            meter.Status.ToString(),
-            meter.InstalledAt,
-            meter.Coefficient
-        );
-
-        return (true, null, null, dto);
+        return (true, null, null, MapToDto(meter));
     }
 
     public (bool Success, string? ErrorCode, string? Message) DecommissionMeter(Guid id)
@@ -114,4 +123,15 @@ public class EnergyService
     {
         return _store.CalculateConsumption(meterId, from, to);
     }
+
+    private static MeterDto MapToDto(Meter m) => new(
+        m.Id,
+        m.SerialNumber,
+        m.Type,
+        m.Location,
+        m.Status.ToString(),
+        m.InstalledAt,
+        m.Coefficient,
+        m.Notes
+    );
 }

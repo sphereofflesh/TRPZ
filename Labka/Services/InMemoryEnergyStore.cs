@@ -26,15 +26,38 @@ public class InMemoryEnergyStore : IEnergyStore
             Location = "вул. Шевченка, 10, кв. 1",
             Status = MeterStatus.Active,
             InstalledAt = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
-            Coefficient = 1.0m
+            Coefficient = 1.0m,
+            Notes = "Базовий лічильник вводу №1"
         });
     }
 
-    public IReadOnlyList<Meter> GetAllMeters()
+    public IReadOnlyList<Meter> GetAllMeters(string? search = null, string? type = null, MeterStatus? status = null)
     {
         lock (_lock)
         {
-            return _meters.ToList();
+            IEnumerable<Meter> query = _meters;
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim();
+                query = query.Where(m =>
+                    m.SerialNumber.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    m.Location.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                    (m.Notes is not null && m.Notes.Contains(term, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(type))
+            {
+                var t = type.Trim();
+                query = query.Where(m => m.Type.Equals(t, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (status.HasValue)
+            {
+                query = query.Where(m => m.Status == status.Value);
+            }
+
+            return query.OrderBy(m => m.SerialNumber).ToList();
         }
     }
 

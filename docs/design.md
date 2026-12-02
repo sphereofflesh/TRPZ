@@ -148,13 +148,13 @@ classDiagram
         class IEnergyStore {
             <<interface>>
             +GetAllMeters() IReadOnlyList~Meter~
-            +GetMeter(Guid id) Meter?
+            +GetMeter(Guid id) Meter
             +AddMeter(Meter meter) Meter
             +UpdateMeterStatus(Guid id, MeterStatus status) bool
             +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList~MeterReading~
-            +GetLastReading(Guid meterId) MeterReading?
+            +GetLastReading(Guid meterId) MeterReading
             +AddReading(Guid meterId, DateTimeOffset recordedAt, decimal value) AcceptReadingResult
-            +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) (bool, string?, string?, ConsumptionDto?)
+            +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) ConsumptionResult
             +Reset() void
         }
 
@@ -163,25 +163,25 @@ classDiagram
             -List~Meter~ _meters
             -List~MeterReading~ _readings
             +GetAllMeters() IReadOnlyList~Meter~
-            +GetMeter(Guid id) Meter?
+            +GetMeter(Guid id) Meter
             +AddMeter(Meter meter) Meter
             +UpdateMeterStatus(Guid id, MeterStatus status) bool
             +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList~MeterReading~
-            +GetLastReading(Guid meterId) MeterReading?
+            +GetLastReading(Guid meterId) MeterReading
             +AddReading(Guid meterId, DateTimeOffset recordedAt, decimal value) AcceptReadingResult
-            +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) (bool, string?, string?, ConsumptionDto?)
+            +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) ConsumptionResult
             +Reset() void
         }
 
         class EnergyService {
             -IEnergyStore _store
             +GetAllMeters() IReadOnlyList~MeterDto~
-            +GetMeter(Guid id) MeterDto?
-            +RegisterMeter(RegisterMeterRequest request) (bool, string?, string?, MeterDto?)
-            +DecommissionMeter(Guid id) (bool, string?, string?)
+            +GetMeter(Guid id) MeterDto
+            +RegisterMeter(RegisterMeterRequest request) RegistrationResult
+            +DecommissionMeter(Guid id) DecommissionResult
             +SubmitReading(Guid meterId, SubmitReadingRequest request) AcceptReadingResult
             +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList~MeterReadingDto~
-            +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) (bool, string?, string?, ConsumptionDto?)
+            +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) ConsumptionResult
         }
     }
 
@@ -234,35 +234,35 @@ classDiagram
 
         class AcceptReadingResult {
             +bool Accepted
-            +string? Code
-            +string? Message
-            +MeterReadingDto? Reading
+            +string Code
+            +string Message
+            +MeterReadingDto Reading
         }
     }
 
     namespace Presentation {
         class Program_API {
             <<ASP.NET Core Web API>>
-            +MapGet("/api/meters")
-            +MapGet("/api/meters/{id}")
-            +MapPost("/api/meters")
-            +MapPost("/api/meters/{id}/decommission")
-            +MapPost("/api/meters/{id}/readings")
-            +MapGet("/api/meters/{id}/readings")
-            +MapGet("/api/meters/{id}/consumption")
-            +MapGet("/health")
+            +GetAllMeters() IResult
+            +GetMeterById(Guid id) IResult
+            +RegisterMeter(RegisterMeterRequest request) IResult
+            +DecommissionMeter(Guid id) IResult
+            +SubmitReading(Guid id, SubmitReadingRequest request) IResult
+            +GetMeterReadings(Guid id, DateTimeOffset? from, DateTimeOffset? to) IResult
+            +CalculateConsumption(Guid id, string from, string to) IResult
+            +HealthCheck() IResult
         }
 
         class Labka_Client {
             <<Console Client>>
-            +Main(string[] args)
-            +GetAllMetersAsync(HttpClient)
-            +RegisterMeterAsync(HttpClient)
-            +SubmitReadingAsync(HttpClient)
-            +ViewHistoryAsync(HttpClient)
-            +CalculateConsumptionAsync(HttpClient)
-            +DecommissionMeterAsync(HttpClient)
-            +RunAutomatedDemoAsync(HttpClient)
+            +Main(string[] args) Task
+            +GetAllMetersAsync(HttpClient http) Task
+            +RegisterMeterAsync(HttpClient http) Task
+            +SubmitReadingAsync(HttpClient http) Task
+            +ViewHistoryAsync(HttpClient http) Task
+            +CalculateConsumptionAsync(HttpClient http) Task
+            +DecommissionMeterAsync(HttpClient http) Task
+            +RunAutomatedDemoAsync(HttpClient http) Task
         }
     }
 
@@ -298,3 +298,94 @@ classDiagram
 | **Контракти обміну (DTO)** | Відсутні окремі DTO (передбачався обмін сутностями) | Створено окремі рекорди `RegisterMeterRequest`, `SubmitReadingRequest`, `MeterDto`, `MeterReadingDto`, `ConsumptionDto`, `ApiError` | Дотримання контракту програмного інтерфейсу (4.3.1) та безпека даних (клієнт не змінює внутрішній стан сутностей напряму). |
 | **Розрахунок споживання** | Клас `ConsumptionReport` | Метод `EnergyService.CalculateConsumption` та запит `GET /api/meters/{id}/consumption` з DTO `ConsumptionDto` | У v1.0 достатньо оперативної операції розрахунку за обраний діапазон дат без потреби створення окремої сутності звіту в пам'яті. |
 | **Зв'язки навігації** | Двосторонні посилання `Meter` ↔ `MeterReading` | Односторонній зв'язок за зовнішнім ключем `MeterId` у `MeterReading` | Спрощує серіалізацію в JSON (запобігає циклічним залежностям) та оптимізує фільтрацію показників у колекції. |
+
+---
+
+## 6. Модель збережуваних даних та ORM-відображення (ЛР №5 / Спринт S1)
+
+У межах першого спринту (`S1`) доступ до даних відокремлено за контрактом сховища `IEnergyStore` із двома взаємозамінними реалізаціями:
+1. **`InMemoryEnergyStore`** (Singleton) — зберігання в оперативній пам'яті для швидких ізольованих перевірок.
+2. **`SqliteEnergyStore`** (Scoped) — постійне збереження в реляційній базі даних **SQLite** через **Entity Framework Core** (`EnergyDbContext`).
+
+Для реалізації нової користувацької історії **`US-01` (Пошук та відбір лічильників за атрибутами)** модель `Meter` та початкову міграцію `InitialCreate` розширено необов'язковим атрибутом `Notes` (`string?`, до 500 символів).
+
+### 6.1. Діаграма класів збережуваних даних
+
+![Діаграма класів збережуваних даних](images/class-diagram.svg)
+
+```mermaid
+classDiagram
+    direction LR
+
+    class Meter {
+        +Guid Id
+        +string SerialNumber
+        +string Type
+        +string Location
+        +MeterStatus Status
+        +DateTimeOffset InstalledAt
+        +decimal Coefficient
+        +string? Notes
+    }
+
+    class MeterReading {
+        +Guid Id
+        +Guid MeterId
+        +DateTimeOffset RecordedAt
+        +decimal Value
+    }
+
+    class EnergyDbContext {
+        +DbSet~Meter~ Meters
+        +DbSet~MeterReading~ Readings
+        #OnModelCreating(ModelBuilder modelBuilder) void
+    }
+
+    class IEnergyStore {
+        <<interface>>
+        +GetAllMeters(string? search, string? type, MeterStatus? status) IReadOnlyList~Meter~
+        +GetMeter(Guid id) Meter
+        +AddMeter(Meter meter) Meter
+        +UpdateMeterStatus(Guid id, MeterStatus status) bool
+        +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList~MeterReading~
+        +AddReading(Guid meterId, DateTimeOffset recordedAt, decimal value) AcceptReadingResult
+        +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) ConsumptionResult
+    }
+
+    class InMemoryEnergyStore {
+        -object _lock
+        -List~Meter~ _meters
+        -List~MeterReading~ _readings
+    }
+
+    class SqliteEnergyStore {
+        -EnergyDbContext _db
+    }
+
+    Meter "1" --> "0..*" MeterReading : показники (MeterId)
+    InMemoryEnergyStore ..|> IEnergyStore : implements
+    SqliteEnergyStore ..|> IEnergyStore : implements
+    SqliteEnergyStore --> EnergyDbContext : uses (Scoped DI)
+    EnergyDbContext --> Meter : maps to table Meters
+    EnergyDbContext --> MeterReading : maps to table MeterReadings
+```
+
+### 6.2. Відповідність класів таблицям реляційної бази даних SQLite (ORM Mapping)
+
+| Клас / Властивість C# | Таблиця / Стовпець SQLite | Тип SQLite та обмеження | Призначення в моделі |
+| :--- | :--- | :--- | :--- |
+| **`Meter`** | Таблиця **`Meters`** | — | Сутність приладу обліку |
+| `Meter.Id` (`Guid`) | `Id` | `TEXT NOT NULL`, **Primary Key (`PK_Meters`)** | Унікальний ідентифікатор лічильника |
+| `Meter.SerialNumber` (`string`) | `SerialNumber` | `TEXT NOT NULL`, `MaxLength(64)` | Серійний номер (використовується для пошуку в `US-01`) |
+| `Meter.Type` (`string`) | `Type` | `TEXT NOT NULL`, `MaxLength(64)` | Тип ресурсу (`Електроенергія`, `Газ`, `Вода` — фільтр `US-01`) |
+| `Meter.Location` (`string`) | `Location` | `TEXT NOT NULL`, `MaxLength(256)` | Адреса / місце встановлення (пошук у `US-01`) |
+| `Meter.Status` (`MeterStatus`) | `Status` | `TEXT NOT NULL`, `MaxLength(32)` (`HasConversion<string>()`) | Стан життєвого циклу (`Active`, `Suspended`, `Decommissioned`) |
+| `Meter.InstalledAt` (`DateTimeOffset`) | `InstalledAt` | `INTEGER NOT NULL` (UTC Ticks) | Час встановлення у форматі тактів UTC |
+| `Meter.Coefficient` (`decimal`) | `Coefficient` | `TEXT NOT NULL` (InvariantCulture) | Точне збереження тарифного коефіцієнта без втрати розрядів |
+| `Meter.Notes` (`string?`) | `Notes` | `TEXT NULL`, `MaxLength(500)` | Додаткова примітка точки обліку (додано в Спринті S1 для `US-01`) |
+| **`MeterReading`** | Таблиця **`MeterReadings`** | — | Сутність показника лічильника |
+| `MeterReading.Id` (`Guid`) | `Id` | `TEXT NOT NULL`, **Primary Key (`PK_MeterReadings`)** | Унікальний ідентифікатор запису показника |
+| `MeterReading.MeterId` (`Guid`) | `MeterId` | `TEXT NOT NULL`, **Foreign Key (`FK_MeterReadings_Meters_MeterId`)** | Зовнішній ключ до `Meters.Id` (кратність `1` до `0..*`, `Cascade`) |
+| `MeterReading.RecordedAt` (`DateTimeOffset`) | `RecordedAt` | `INTEGER NOT NULL` (UTC Ticks), **Unique Index `(MeterId, RecordedAt)`** | Момент фіксації показника; унікальний індекс унеможливлює дублікати часу |
+| `MeterReading.Value` (`decimal`) | `Value` | `TEXT NOT NULL` (InvariantCulture) | Точне числове значення показника |
+

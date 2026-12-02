@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.Encodings.Web;
 using System.Text.Unicode;
 using Labka.Contracts;
+using Labka.Data;
 using Labka.Services;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,8 +14,25 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// In-Memory storage singleton (thread-safe with lock)
-builder.Services.AddSingleton<IEnergyStore, InMemoryEnergyStore>();
+var connectionString = builder.Configuration.GetConnectionString("Energy")
+    ?? "Data Source=/tmp/trpz-energy.db";
+
+var useInMemory = builder.Configuration.GetValue<bool>("UseInMemoryStore");
+
+builder.Services.AddDbContext<EnergyDbContext>(options =>
+    options.UseSqlite(connectionString));
+
+if (useInMemory)
+{
+    // In-Memory storage singleton (thread-safe with lock)
+    builder.Services.AddSingleton<IEnergyStore, InMemoryEnergyStore>();
+}
+else
+{
+    // Relational SQLite storage via Entity Framework Core (Scoped per HTTP request)
+    builder.Services.AddScoped<IEnergyStore, SqliteEnergyStore>();
+}
+
 builder.Services.AddScoped<EnergyService>();
 
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -24,6 +43,16 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 var app = builder.Build();
+
+if (!useInMemory)
+{
+    lock (Program.MigrationLock)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EnergyDbContext>();
+        db.Database.Migrate();
+    }
+}
 
 // Global Exception Handler to avoid leaking internal stack traces (NFR-04)
 app.Use(async (context, next) =>
@@ -44,6 +73,12 @@ app.Use(async (context, next) =>
         context.Response.ContentType = "application/json";
         await context.Response.WriteAsJsonAsync(new ApiError("invalid_json", $"Помилка парсингу JSON: {ex.Message}"));
     }
+    catch (DbUpdateException)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsJsonAsync(new ApiError("storage_unavailable", "Не вдалося підтвердити запис у реляційному сховищі."));
+    }
     catch (Exception)
     {
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
@@ -62,9 +97,14 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 // Health check endpoint
-app.MapGet("/health", () => Results.Ok(new { status = "Healthy", timestamp = DateTimeOffset.UtcNow }))
-   .WithName("HealthCheck")
-   .WithOpenApi();
+app.MapGet("/health", () => Results.Ok(new
+{
+    status = "Healthy",
+    storage = useInMemory ? "InMemory" : "SQLite",
+    timestamp = DateTimeOffset.UtcNow
+}))
+.WithName("HealthCheck")
+.WithOpenApi();
 
 // Retain weatherforecast for backward compatibility with initial tests
 var summaries = new[]
@@ -87,12 +127,17 @@ app.MapGet("/weatherforecast", () =>
 .WithName("GetWeatherForecast")
 .WithOpenApi();
 
-// --- Energy Accounting API Endpoints (v1.0.0) ---
+// --- Energy Accounting API Endpoints (v1.1.0 / Sprint S1) ---
 
-// UC-02: Get all meters
-app.MapGet("/api/meters", (EnergyService service) =>
+// UC-02 & US-01 (Sprint S1): Get all meters or search/filter by query, type, status
+app.MapGet("/api/meters", (string? search, string? type, string? status, EnergyService service) =>
 {
-    var meters = service.GetAllMeters();
+    var (success, errorCode, message, meters) = service.SearchMeters(search, type, status);
+    if (!success)
+    {
+        return Results.BadRequest(new ApiError(errorCode ?? "invalid_filter", message ?? "Некоректні параметри фільтрації."));
+    }
+
     return Results.Ok(meters);
 })
 .WithName("GetAllMeters")
@@ -214,4 +259,8 @@ record WeatherForecast(DateOnly Date, int TemperatureC, string? Summary)
 }
 
 // Потрібно, щоб тестовий проєкт міг підняти застосунок через WebApplicationFactory.
-public partial class Program { }
+public partial class Program
+{
+    public static readonly object MigrationLock = new();
+}
+
