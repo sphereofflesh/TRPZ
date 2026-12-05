@@ -15,6 +15,7 @@ public sealed class EnergyDbContext : DbContext
 
     public DbSet<Meter> Meters => Set<Meter>();
     public DbSet<MeterReading> Readings => Set<MeterReading>();
+    public DbSet<MaintenanceLog> MaintenanceLogs => Set<MaintenanceLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -94,6 +95,40 @@ public sealed class EnergyDbContext : DbContext
                 .HasConversion(
                     v => v.ToString(CultureInfo.InvariantCulture),
                     v => decimal.Parse(v, CultureInfo.InvariantCulture))
+                .IsRequired();
+        });
+
+        modelBuilder.Entity<MaintenanceLog>(entity =>
+        {
+            entity.ToTable("MaintenanceLogs");
+
+            entity.HasKey(l => l.Id);
+
+            entity.HasOne<Meter>()
+                .WithMany()
+                .HasForeignKey(l => l.MeterId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(l => l.Action)
+                .IsRequired()
+                .HasMaxLength(32);
+
+            entity.Property(l => l.ActNumber)
+                .IsRequired()
+                .HasMaxLength(32);
+
+            entity.Property(l => l.Reason)
+                .IsRequired()
+                .HasMaxLength(250);
+
+            entity.Property(l => l.Warning)
+                .HasMaxLength(300);
+
+            entity.Property(l => l.PerformedAt)
+                .HasConversion(
+                    v => v.UtcDateTime.Ticks,
+                    v => new DateTimeOffset(new DateTime(v, DateTimeKind.Utc)))
                 .IsRequired();
         });
     }
