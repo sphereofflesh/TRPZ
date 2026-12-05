@@ -17,6 +17,47 @@ partial class EnergyDbContextModelSnapshot : ModelSnapshot
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "8.0.11");
 
+        modelBuilder.Entity("Labka.Models.MaintenanceLog", b =>
+        {
+            b.Property<Guid>("Id")
+                .ValueGeneratedOnAdd()
+                .HasColumnType("TEXT");
+
+            b.Property<string>("ActNumber")
+                .IsRequired()
+                .HasMaxLength(32)
+                .HasColumnType("TEXT");
+
+            b.Property<string>("Action")
+                .IsRequired()
+                .HasMaxLength(32)
+                .HasColumnType("TEXT");
+
+            b.Property<Guid>("MeterId")
+                .HasColumnType("TEXT");
+
+            b.Property<long>("PerformedAt")
+                .HasColumnType("INTEGER");
+
+            b.Property<int?>("PlannedDays")
+                .HasColumnType("INTEGER");
+
+            b.Property<string>("Reason")
+                .IsRequired()
+                .HasMaxLength(250)
+                .HasColumnType("TEXT");
+
+            b.Property<string>("Warning")
+                .HasMaxLength(300)
+                .HasColumnType("TEXT");
+
+            b.HasKey("Id");
+
+            b.HasIndex("MeterId");
+
+            b.ToTable("MaintenanceLogs", (string)null);
+        });
+
         modelBuilder.Entity("Labka.Models.Meter", b =>
         {
             b.Property<Guid>("Id")
@@ -94,6 +135,15 @@ partial class EnergyDbContextModelSnapshot : ModelSnapshot
                 .IsUnique();
 
             b.ToTable("MeterReadings", (string)null);
+        });
+
+        modelBuilder.Entity("Labka.Models.MaintenanceLog", b =>
+        {
+            b.HasOne("Labka.Models.Meter", null)
+                .WithMany()
+                .HasForeignKey("MeterId")
+                .OnDelete(DeleteBehavior.Cascade)
+                .IsRequired();
         });
 
         modelBuilder.Entity("Labka.Models.MeterReading", b =>

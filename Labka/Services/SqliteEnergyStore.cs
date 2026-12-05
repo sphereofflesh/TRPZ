@@ -131,6 +131,11 @@ public class SqliteEnergyStore : IEnergyStore
                 return new AcceptReadingResult(false, "meter_decommissioned", "Лічильник виведено з експлуатації. Внесення показників заблоковано.", null);
             }
 
+            if (meter.Status == MeterStatus.Suspended)
+            {
+                return new AcceptReadingResult(false, "meter_suspended", "Лічильник призупинено на повірку. Внесення показників тимчасово заблоковано.", null);
+            }
+
             var utcAt = recordedAt.ToUniversalTime();
 
             var previous = _db.Readings
@@ -223,6 +228,7 @@ public class SqliteEnergyStore : IEnergyStore
     {
         lock (DbLock)
         {
+            _db.MaintenanceLogs.RemoveRange(_db.MaintenanceLogs);
             _db.Readings.RemoveRange(_db.Readings);
             _db.Meters.RemoveRange(_db.Meters);
             _db.SaveChanges();

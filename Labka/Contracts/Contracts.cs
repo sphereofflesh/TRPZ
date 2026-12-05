@@ -54,3 +54,35 @@ public sealed record AcceptReadingResult(
     string? Message,
     MeterReadingDto? Reading
 );
+
+public sealed record SuspendMeterRequest(
+    string ActNumber,
+    string Reason,
+    int PlannedDays = 14
+);
+
+public sealed record RestoreMeterRequest(
+    string ActNumber,
+    string Reason
+);
+
+public sealed record MaintenanceLogDto(
+    Guid Id,
+    Guid MeterId,
+    string Action,
+    string ActNumber,
+    string Reason,
+    int? PlannedDays,
+    string? Warning,
+    DateTimeOffset PerformedAt
+);
+
+public sealed record MaintenanceOperationResult(
+    bool Success,
+    string? ErrorCode,
+    string? Message,
+    string? Warning,
+    MeterDto? Meter,
+    MaintenanceLogDto? Log
+);
+

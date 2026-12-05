@@ -34,6 +34,7 @@ else
 }
 
 builder.Services.AddScoped<EnergyService>();
+builder.Services.AddScoped<IMaintenanceService, MaintenanceService>();
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -198,6 +199,7 @@ app.MapPost("/api/meters/{id:guid}/readings", (Guid id, SubmitReadingRequest req
         "meter_not_found" => Results.NotFound(new ApiError(result.Code, result.Message!)),
         "invalid_value" => Results.BadRequest(new ApiError(result.Code, result.Message!)),
         "meter_decommissioned" => Results.Conflict(new ApiError(result.Code, result.Message!)),
+        "meter_suspended" => Results.Conflict(new ApiError(result.Code, result.Message!)),
         "invalid_date" => Results.Conflict(new ApiError(result.Code, result.Message!)),
         "lower_value" => Results.Conflict(new ApiError(result.Code, result.Message!)),
         _ => Results.Json(new ApiError(result.Code ?? "internal_error", result.Message ?? "Неочікувана помилка."), statusCode: 500)
@@ -249,6 +251,55 @@ app.MapGet("/api/meters/{id:guid}/consumption", (Guid id, string? from, string? 
     return Results.Ok(result);
 })
 .WithName("CalculateConsumption")
+.WithOpenApi();
+
+// US-02 (Sprint S2): Suspend meter for verification with atomic MaintenanceLog
+app.MapPost("/api/meters/{id:guid}/suspend", async (Guid id, SuspendMeterRequest request, IMaintenanceService maintenanceService, CancellationToken ct) =>
+{
+    var result = await maintenanceService.SuspendAsync(id, request, ct);
+    if (result.Success)
+    {
+        return Results.Ok(result);
+    }
+
+    return result.ErrorCode switch
+    {
+        "meter_not_found" => Results.NotFound(new ApiError(result.ErrorCode, result.Message!)),
+        "already_suspended" or "meter_decommissioned" => Results.Conflict(new ApiError(result.ErrorCode, result.Message!)),
+        _ => Results.BadRequest(new ApiError(result.ErrorCode ?? "invalid_request", result.Message!))
+    };
+})
+.WithName("SuspendMeter")
+.WithOpenApi();
+
+// US-02 (Sprint S2): Restore meter to Active after verification with atomic MaintenanceLog
+app.MapPost("/api/meters/{id:guid}/restore", async (Guid id, RestoreMeterRequest request, IMaintenanceService maintenanceService, CancellationToken ct) =>
+{
+    var result = await maintenanceService.RestoreAsync(id, request, ct);
+    if (result.Success)
+    {
+        return Results.Ok(result);
+    }
+
+    return result.ErrorCode switch
+    {
+        "meter_not_found" => Results.NotFound(new ApiError(result.ErrorCode, result.Message!)),
+        "not_suspended" or "meter_decommissioned" => Results.Conflict(new ApiError(result.ErrorCode, result.Message!)),
+        _ => Results.BadRequest(new ApiError(result.ErrorCode ?? "invalid_request", result.Message!))
+    };
+})
+.WithName("RestoreMeter")
+.WithOpenApi();
+
+// US-02 (Sprint S2): Get meter maintenance log history
+app.MapGet("/api/meters/{id:guid}/maintenance", async (Guid id, IMaintenanceService maintenanceService, CancellationToken ct) =>
+{
+    var (found, logs) = await maintenanceService.GetLogsAsync(id, ct);
+    return found
+        ? Results.Ok(logs)
+        : Results.NotFound(new ApiError("meter_not_found", $"Лічильник із ID {id} не знайдено."));
+})
+.WithName("GetMaintenanceLogs")
 .WithOpenApi();
 
 app.Run();

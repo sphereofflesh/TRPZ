@@ -134,6 +134,11 @@ public class InMemoryEnergyStore : IEnergyStore
                 return new AcceptReadingResult(false, "meter_decommissioned", "Лічильник виведено з експлуатації. Внесення показників заблоковано.", null);
             }
 
+            if (meter.Status == MeterStatus.Suspended)
+            {
+                return new AcceptReadingResult(false, "meter_suspended", "Лічильник призупинено на повірку. Внесення показників тимчасово заблоковано.", null);
+            }
+
             var utcAt = recordedAt.ToUniversalTime();
 
             var previous = _readings
