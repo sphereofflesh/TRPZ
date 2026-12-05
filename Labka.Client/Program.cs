@@ -415,8 +415,18 @@ public class Program
 
         // US-02 S2 Demo
         Console.WriteLine("\n[КРОК 12] Спринт S2: Запуск демонстрації Maintenance (US-02)");
-        Console.WriteLine($"[КРОК 12a] Спринт S2: Реєстрація лічильника {serial} для сервісу повірки (є ID {meterId})");
-        var regS2Res = await http.PostAsJsonAsync("/api/meters", regReq);
+        var s2Serial = $"{serial}-S2";
+        var regS2Req = new
+        {
+            serialNumber = s2Serial,
+            type = "Електроенергія",
+            location = "вул. Грушевського, 4, кв. 10",
+            coefficient = 1.5m,
+            installedAt = DateTimeOffset.Parse("2026-01-01T00:00:00Z"),
+            notes = "Лічильник для демонстрації US-02"
+        };
+        Console.WriteLine($"\n[КРОК 12a] Спринт S2: Реєстрація лічильника {s2Serial} для сервісу повірки");
+        var regS2Res = await http.PostAsJsonAsync("api/meters", regS2Req);
         await ShowResponseAsync(regS2Res);
         var s2Meter = await regS2Res.Content.ReadFromJsonAsync<JsonElement>();
         var s2MeterId = s2Meter.GetProperty("id").GetGuid();
@@ -425,15 +435,6 @@ public class Program
         var suspendReq = new { ActNumber = "ACT-2026-S2", Reason = "Планова поверка", PlannedDays = 45 };
         var susRes = await http.PostAsJsonAsync($"/api/meters/{s2MeterId}/suspend", suspendReq);
         await ShowResponseAsync(susRes);
-        var susResult = await susRes.Content.ReadFromJsonAsync<JsonElement>();
-        var hasWarning = susResult.TryGetProperty("warning", out var wProp);
-        var warningColor = hasWarning ? "Yellow" : "Default";
-        Console.ForegroundColor = ConsoleColor.DarkYellow;
-        if (hasWarning)
-        {
-            Console.WriteLine($"[ПОПЕРЕДЖЕНЯ] {susResult.GetProperty("warning").GetString()} [/ПОПЕРЕДЖЕННЯ]");
-        }
-        Console.ResetColor();
 
         Console.WriteLine($"\n[КРОК 12c] Спринт S2: Спроба внести показник у призупинному лічильнику (409 Conflict meter_suspended)");
         var rBlock = new { recordedAt = DateTimeOffset.Parse("2026-08-02T00:00:00Z"), value = 1300.0m };
@@ -481,6 +482,15 @@ public class Program
         try
         {
             using var doc = JsonDocument.Parse(content);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty("warning", out var warningProp) &&
+                warningProp.ValueKind == JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(warningProp.GetString()))
+            {
+                Console.ForegroundColor = ConsoleColor.Yellow;
+                Console.WriteLine($"[ПОПЕРЕДЖЕННЯ] {warningProp.GetString()}");
+                Console.ResetColor();
+            }
             Console.WriteLine(JsonSerializer.Serialize(doc.RootElement, JsonOptions));
         }
         catch
