@@ -36,15 +36,19 @@ public class Program
             Console.WriteLine("Оберіть дію:");
             Console.ResetColor();
             Console.WriteLine("1. Переглянути всі лічильники");
-            Console.WriteLine("2. Зареєструвати новий лічильник (UC-02 / FR-02)");
+            Console.WriteLine("2. Зареєструвати нового лічильник (UC-02 / FR-02)");
             Console.WriteLine("3. Внести показник лічильника (UC-01 / FR-01 / NFR-02)");
             Console.WriteLine("4. Переглянути історію показників (UC-04 / FR-04)");
             Console.WriteLine("5. Обчислити споживання за період (UC-05 / FR-05)");
             Console.WriteLine("6. Вивести лічильник з експлуатації (UC-03 / FR-03)");
             Console.WriteLine("7. Запустити повну демонстрацію сценаріїв (UC-01..UC-05 + US-01 Спринт S1)");
             Console.WriteLine("8. Пошук та фільтрація лічильників (US-01 / Спринт S1)");
+            Console.WriteLine("9. Тимчасово вивести лічильник на повірку (US-02 / Спринт S2)");
+            Console.WriteLine("10. Відновити після повірки (US-02 / Спринт S2)");
+            Console.WriteLine("11. Переглянути журнал обслуговування (US-02 / Спринт S2)");
             Console.WriteLine("0. Вихід");
             Console.Write("\nВаш вибір: ");
+
             var choice = Console.ReadLine()?.Trim();
             if (choice == "0" || choice is null)
             {
@@ -79,6 +83,15 @@ public class Program
                         break;
                     case "8":
                         await SearchMetersAsync(http);
+                        break;
+                    case "9":
+                        await SuspendMeterForService(http);
+                        break;
+                    case "10":
+                        await RestoreMeterFromService(http);
+                        break;
+                    case "11":
+                        await ViewMaintenanceLogsAsync(http);
                         break;
                     default:
                         Console.ForegroundColor = ConsoleColor.Red;
@@ -130,6 +143,7 @@ public class Program
         var url = queryParams.Count > 0
             ? $"api/meters?{string.Join("&", queryParams)}"
             : "api/meters";
+
         Console.WriteLine($"--> Запит: GET /{url}");
         using var response = await http.GetAsync(url);
         await ShowResponseAsync(response);
@@ -149,6 +163,7 @@ public class Program
         var coef = decimal.TryParse(coefInput, NumberStyles.Any, CultureInfo.InvariantCulture, out var c) ? c : 1.0m;
         Console.Write("Примітка (Notes, необов'язково): ");
         var notes = Console.ReadLine()?.Trim();
+
         var request = new
         {
             serialNumber,
@@ -181,6 +196,7 @@ public class Program
         DateTimeOffset recordedAt = string.IsNullOrWhiteSpace(timeInput)
             ? DateTimeOffset.UtcNow
             : DateTimeOffset.Parse(timeInput, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+
         Console.Write("Значення показника: ");
         var valInput = Console.ReadLine()?.Trim();
         if (!decimal.TryParse(valInput, NumberStyles.Any, CultureInfo.InvariantCulture, out var value))
@@ -194,6 +210,7 @@ public class Program
         var request = new { recordedAt, value };
         using var response = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", request);
         await ShowResponseAsync(response);
+
         Console.ForegroundColor = ConsoleColor.DarkGray;
         Console.WriteLine("Читання оновленої історії лічильника для перевірки стану...");
         Console.ResetColor();
@@ -233,8 +250,10 @@ public class Program
 
         Console.Write("Початок періоду 'from' (наприклад 2026-06-01T00:00:00Z): ");
         var from = Console.ReadLine()?.Trim() ?? "";
+
         Console.Write("Кінець періоду 'to' (наприклад 2026-07-01T00:00:00Z): ");
         var to = Console.ReadLine()?.Trim() ?? "";
+
         var route = $"api/meters/{meterId}/consumption?from={Uri.EscapeDataString(from)}&to={Uri.EscapeDataString(to)}";
         using var response = await http.GetAsync(route);
         await ShowResponseAsync(response);
@@ -257,6 +276,72 @@ public class Program
         await ShowResponseAsync(response);
     }
 
+    private static async Task SuspendMeterForService(HttpClient http)
+    {
+        Console.WriteLine("\n--- Тимчасово вивести лічильник на повірку (UC-02 / US-02 / Спринт S2) ---");
+        Console.Write("ID лічильника (GUID): ");
+        var meterIdInput = Console.ReadLine()?.Trim();
+        if (!Guid.TryParse(meterIdInput, out var meterId))
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine("Некоректний формат GUID.");
+            Console.ResetColor();
+            return;
+        }
+
+        Console.Write("Номер акта повірки (наприклад, ACT-2026-001): ");
+        var actNumber = Console.ReadLine()?.Trim() ?? "";
+        Console.Write("Причина повірки: ");
+        var reason = Console.ReadLine()?.Trim() ?? "Планова метрологічна поверка";
+        Console.Write("Плановий термін повірки (дні, наприклад 45): ");
+        var daysInput = Console.ReadLine()?.Trim();
+        var plannedDays = int.TryParse(daysInput, out var d) ? d : 14;
+
+        var request = new { ActNumber = actNumber, Reason = reason, PlannedDays = plannedDays };
+        using var response = await http.PostAsJsonAsync($"api/meters/{meterId}/suspend", request);
+        await ShowResponseAsync(response);
+    }
+
+    private static async Task RestoreMeterFromService(HttpClient http)
+    {
+        Console.WriteLine("\n--- Відновити після повірки (UC-02 / US-02 / Спринт S2) ---");
+        Console.Write("ID лічильника (GUID): ");
+        var meterIdInput = Console.ReadLine()?.Trim();
+        if (!Guid.TryParse(meterIdInput, out var meterId))
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine("Некоректний формат GUID.");
+            Console.ResetColor();
+            return;
+        }
+
+        Console.Write("Номер акта відновлення (наприклад, ACT-2026-002): ");
+        var actNumber = Console.ReadLine()?.Trim() ?? "";
+        Console.Write("Причина відновлення: ");
+        var reason = Console.ReadLine()?.Trim() ?? "Повірку завершено";
+
+        var request = new { ActNumber = actNumber, Reason = reason };
+        using var response = await http.PostAsJsonAsync($"api/meters/{meterId}/restore", request);
+        await ShowResponseAsync(response);
+    }
+
+    private static async Task ViewMaintenanceLogsAsync(HttpClient http)
+    {
+        Console.WriteLine("\n--- Переглянути журнал обслуговування (US-02 / Спринт S2) ---");
+        Console.Write("ID лічильника (GUID): ");
+        var meterIdInput = Console.ReadLine()?.Trim();
+        if (!Guid.TryParse(meterIdInput, out var meterId))
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine("Некоректний формат GUID.");
+            Console.ResetColor();
+            return;
+        }
+
+        using var response = await http.GetAsync($"api/meters/{meterId}/maintenance");
+        await ShowResponseAsync(response);
+    }
+
     public static async Task RunAutomatedDemoAsync(HttpClient http)
     {
         Console.ForegroundColor = ConsoleColor.Magenta;
@@ -266,6 +351,7 @@ public class Program
         Console.ResetColor();
 
         var serial = $"DEMO-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+
         Console.WriteLine("\n[КРОК 1] Реєстрація нового лічильника в SQLite (UC-02, FR-02, Спринт S1)");
         var regReq = new
         {
@@ -276,56 +362,98 @@ public class Program
             installedAt = DateTimeOffset.Parse("2026-01-01T00:00:00Z"),
             notes = "Двозонний лічильник день/ніч (Спринт S1)"
         };
-        using var regRes = await http.PostAsJsonAsync("api/meters", regReq);
+        var regRes = await http.PostAsJsonAsync("api/meters", regReq);
         await ShowResponseAsync(regRes);
+
         var regJson = await regRes.Content.ReadFromJsonAsync<JsonElement>();
         var meterId = regJson.GetProperty("id").GetGuid();
 
         Console.WriteLine("\n[КРОК 2] Внесення першого базового показника 1200 (UC-01, FR-01, AC-01)");
         var r1 = new { recordedAt = DateTimeOffset.Parse("2026-06-01T00:00:00Z"), value = 1200.0m };
-        using var res1 = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", r1);
+        var res1 = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", r1);
         await ShowResponseAsync(res1);
 
         Console.WriteLine("\n[КРОК 3] Внесення другого показника 1260 на 01.07.2026 (UC-01, AC-01)");
         var r2 = new { recordedAt = DateTimeOffset.Parse("2026-07-01T00:00:00Z"), value = 1260.0m };
-        using var res2 = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", r2);
+        var res2 = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", r2);
         await ShowResponseAsync(res2);
 
         Console.WriteLine("\n[КРОК 4] Спроба внести показник із повторною/ранішою датою 01.06.2026 (AC-02, NFR-02)");
         var rInvalidDate = new { recordedAt = DateTimeOffset.Parse("2026-06-01T00:00:00Z"), value = 1300.0m };
-        using var resInvDate = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", rInvalidDate);
+        var resInvDate = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", rInvalidDate);
         await ShowResponseAsync(resInvDate);
 
         Console.WriteLine("\n[КРОК 5] Спроба внести менший показник 1199 на 01.08.2026 (AC-03, NFR-02)");
         var rLower = new { recordedAt = DateTimeOffset.Parse("2026-08-01T00:00:00Z"), value = 1199.0m };
-        using var resLower = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", rLower);
+        var resLower = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", rLower);
         await ShowResponseAsync(resLower);
 
         Console.WriteLine("\n[КРОК 6] Перевірка історії (UC-04, FR-04): стан даних залишився незмінним (2 записи)");
-        using var histRes = await http.GetAsync($"api/meters/{meterId}/readings");
+        var histRes = await http.GetAsync($"api/meters/{meterId}/readings");
         await ShowResponseAsync(histRes);
 
         Console.WriteLine("\n[КРОК 7] Розрахунок споживання за період 01.06 - 01.07 (UC-05, FR-05, AC-04)");
-        using var calcRes = await http.GetAsync($"api/meters/{meterId}/consumption?from=2026-06-01T00:00:00Z&to=2026-07-01T00:00:00Z");
+        var calcRes = await http.GetAsync($"api/meters/{meterId}/consumption?from=2026-06-01T00:00:00Z&to=2026-07-01T00:00:00Z");
         await ShowResponseAsync(calcRes);
 
         Console.WriteLine($"\n[КРОК 8] Спринт S1 (US-01): Пошук лічильника за серійним номером '{serial}' та статусом Active");
-        using var searchRes = await http.GetAsync($"api/meters?search={Uri.EscapeDataString(serial)}&status=Active");
+        var searchRes = await http.GetAsync($"api/meters?search={Uri.EscapeDataString(serial)}&status=Active");
         await ShowResponseAsync(searchRes);
 
-        Console.WriteLine("\n[КРОК 9] Спринт S1 (US-01 відмова): Передача невалідного статусу фільтрації status=UnknownStatus");
-        using var badFilterRes = await http.GetAsync("api/meters?status=UnknownStatus");
+        Console.WriteLine("\n[КРОк 9] Спринт S1 (US-01 відмова): Передача невалідного статусу фільтрації status=UnknownStatus");
+        var badFilterRes = await http.GetAsync("api/meters?status=UnknownStatus");
         await ShowResponseAsync(badFilterRes);
 
         Console.WriteLine("\n[КРОК 10] Виведення лічильника з експлуатації (UC-03, FR-03)");
-        using var decRes = await http.PostAsJsonAsync($"api/meters/{meterId}/decommission", new { reason = "Тестове виведення" });
+        var decRes = await http.PostAsJsonAsync($"api/meters/{meterId}/decommission", new { reason = "Тестове виведення" });
         await ShowResponseAsync(decRes);
 
-        Console.WriteLine("\n[КРОК 11] Спроба внесення показника у виведений лічильник (FR-03 відмова)");
+        Console.WriteLine("\n[КРОК 11] Демонстрація S2: спроба внести показник у виведений лічильник (UC-03 відмова)");
         var rDec = new { recordedAt = DateTimeOffset.Parse("2026-08-01T00:00:00Z"), value = 1300.0m };
-        using var resDec = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", rDec);
+        var resDec = await http.PostAsJsonAsync($"api/meters/{meterId}/readings", rDec);
         await ShowResponseAsync(resDec);
 
+        // US-02 S2 Demo
+        Console.WriteLine("\n[КРОК 12] Спринт S2: Запуск демонстрації Maintenance (US-02)");
+        Console.WriteLine($"[КРОК 12a] Спринт S2: Реєстрація лічильника {serial} для сервісу повірки (є ID {meterId})");
+        var regS2Res = await http.PostAsJsonAsync("/api/meters", regReq);
+        await ShowResponseAsync(regS2Res);
+        var s2Meter = await regS2Res.Content.ReadFromJsonAsync<JsonElement>();
+        var s2MeterId = s2Meter.GetProperty("id").GetGuid();
+
+        Console.WriteLine($"\n[КРОК 12b] Спринт S2: Призупинення лічильника {s2MeterId} на 45 днів з попередженням");
+        var suspendReq = new { ActNumber = "ACT-2026-S2", Reason = "Планова поверка", PlannedDays = 45 };
+        var susRes = await http.PostAsJsonAsync($"/api/meters/{s2MeterId}/suspend", suspendReq);
+        await ShowResponseAsync(susRes);
+        var susResult = await susRes.Content.ReadFromJsonAsync<JsonElement>();
+        var hasWarning = susResult.TryGetProperty("warning", out var wProp);
+        var warningColor = hasWarning ? "Yellow" : "Default";
+        Console.ForegroundColor = ConsoleColor.DarkYellow;
+        if (hasWarning)
+        {
+            Console.WriteLine($"[ПОПЕРЕДЖЕНЯ] {susResult.GetProperty("warning").GetString()} [/ПОПЕРЕДЖЕННЯ]");
+        }
+        Console.ResetColor();
+
+        Console.WriteLine($"\n[КРОК 12c] Спринт S2: Спроба внести показник у призупинному лічильнику (409 Conflict meter_suspended)");
+        var rBlock = new { recordedAt = DateTimeOffset.Parse("2026-08-02T00:00:00Z"), value = 1300.0m };
+        var blockRes = await http.PostAsJsonAsync($"/api/meters/{s2MeterId}/readings", rBlock);
+        await ShowResponseAsync(blockRes);
+
+        Console.WriteLine($"\n[КРОК 12d] Спринт S2: Відновлення після повірки (Restore)");
+        var restoreReq = new { ActNumber = "ACT-2026-S2-2", Reason = "Повірку завершено" };
+        var resRes = await http.PostAsJsonAsync($"/api/meters/{s2MeterId}/restore", restoreReq);
+        await ShowResponseAsync(resRes);
+
+        Console.WriteLine($"\n[КРОК 12e] Спринт S2: Перегляд журналу обслуговування MaintenanceLogs");
+        var logsRes = await http.GetAsync($"/api/meters/{s2MeterId}/maintenance");
+        await ShowResponseAsync(logsRes);
+
+        Console.WriteLine($"\n[КРОК 12f] Спринт S2: Повне списання (Decommission)");
+        var decRes2 = await http.PostAsJsonAsync($"/api/meters/{s2MeterId}/decommission", new { reason = "Тестове виведення" });
+        await ShowResponseAsync(decRes2);
+
+        Console.WriteLine($"\n[КРОК 13] Повна демонстрація завершена!");
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("\n==================================================================");
         Console.WriteLine("   ДЕМОНСТРАЦІЮ УСПІШНО ЗАВЕРШЕНО! ДАНІ ЗБЕРЕЖЕНО В БАЗІ SQLITE.");
@@ -337,8 +465,17 @@ public class Program
     {
         var statusCode = (int)response.StatusCode;
         var content = await response.Content.ReadAsStringAsync();
-        Console.ForegroundColor = response.IsSuccessStatusCode ? ConsoleColor.Green : ConsoleColor.Red;
-        Console.WriteLine($"[HTTP {statusCode} {response.StatusCode}]");
+
+        if (response.IsSuccessStatusCode)
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine($"[HTTP {statusCode} {response.StatusCode}]");
+        }
+        else
+        {
+            Console.ForegroundColor = statusCode >= 400 && statusCode < 500 ? ConsoleColor.DarkYellow : ConsoleColor.Red;
+            Console.WriteLine($"[HTTP {statusCode} {response.StatusCode}]");
+        }
         Console.ResetColor();
 
         try

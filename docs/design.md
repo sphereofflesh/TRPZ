@@ -1,4 +1,4 @@
-# Проєктна модель та фактична структура v1.0
+# Проєктна модель та фактична структура v1.1.0
 
 ## 1. Use Case Diagram
 
@@ -13,12 +13,20 @@ flowchart LR
         UC03["UC-03 Вивести лічильник з експлуатації"]
         UC04["UC-04 Переглянути історію показників"]
         UC05["UC-05 Обчислити споживання"]
+        UC06["US-01 Пошук і фільтрація лічильників"]
+        UC07["US-02 Тимчасове призупинення на повірку"]
+        UC08["US-03 Відновлення після повірки"]
+        UC09["US-04 Журнал обслуговування"]
     end
 
     Operator --> UC01
     Operator --> UC02
     Operator --> UC03
     Operator --> UC04
+    Operator --> UC06
+    Operator --> UC07
+    Operator --> UC08
+    Operator --> UC09
     Manager --> UC04
     Manager --> UC05
 ```
@@ -91,7 +99,7 @@ stateDiagram-v2
     [*] --> Registered
     Registered --> Active : activateMeter()
     Active --> Active : submitReading(value)
-    Active --> Suspended : maintenance()
+    Active --> Suspended : suspend()
     Suspended --> Active : restore()
     Active --> Decommissioned : decommission()
     Decommissioned --> [*]
@@ -101,7 +109,7 @@ stateDiagram-v2
 
 ---
 
-## 4. Командна діаграма класів фактичної реалізації v1.0.0
+## 4. Командна діаграма класів фактичної реалізації v1.1.0
 
 Нижче наведено фактичну архітектуру C# компонентів рішення `Labka`, отриману в результаті зворотного проєктування (reverse engineering). Вона відображає серверну частину (Web API), предметні моделі, сервіси пам'яті з синхронізацією `lock`, DTO/контракти та консольний клієнт (`Labka.Client`).
 
@@ -118,6 +126,7 @@ classDiagram
             +MeterStatus Status
             +DateTimeOffset InstalledAt
             +decimal Coefficient
+            +string? Notes
         }
 
         class MeterReading {
@@ -125,6 +134,17 @@ classDiagram
             +Guid MeterId
             +DateTimeOffset RecordedAt
             +decimal Value
+        }
+
+        class MaintenanceLog {
+            +Guid Id
+            +Guid MeterId
+            +string Action
+            +string ActNumber
+            +string Reason
+            +int? PlannedDays
+            +string? Warning
+            +DateTimeOffset PerformedAt
         }
 
         class MeterStatus {
@@ -145,28 +165,65 @@ classDiagram
             +CanAccept(DateTimeOffset newAt, decimal newValue, DateTimeOffset prevAt, decimal prevVal) bool
         }
 
+        class MeterLifecycleRules {
+            <<static>>
+            +MinPlannedDays: int
+            +StandardMaxDays: int
+            +AbsoluteMaxDays: int
+            +EvaluateSuspend(MeterStatus, string, string, int) LifecycleRuleResult
+            +EvaluateRestore(MeterStatus, string, string) LifecycleRuleResult
+        }
+
+        class LifecycleRuleResult {
+            +bool Allowed
+            +string? ErrorCode
+            +string? ErrorMessage
+            +string? Warning
+        }
+
         class IEnergyStore {
             <<interface>>
-            +GetAllMeters() IReadOnlyList~Meter~
+            +GetAllMeters(string? search, string? type, MeterStatus? status) IReadOnlyList<Meter>
             +GetMeter(Guid id) Meter
             +AddMeter(Meter meter) Meter
             +UpdateMeterStatus(Guid id, MeterStatus status) bool
-            +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList~MeterReading~
+            +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList<MeterReading>
             +GetLastReading(Guid meterId) MeterReading
             +AddReading(Guid meterId, DateTimeOffset recordedAt, decimal value) AcceptReadingResult
             +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) ConsumptionResult
             +Reset() void
         }
 
+        class IMaintenanceService {
+            <<interface>>
+            +SuspendAsync(Guid meterId, SuspendMeterRequest request, CancellationToken) Task<MaintenanceOperationResult>
+            +RestoreAsync(Guid meterId, RestoreMeterRequest request, CancellationToken) Task<MaintenanceOperationResult>
+            +GetLogsAsync(Guid meterId, CancellationToken) Task<(bool, IReadOnlyList<MaintenanceLogDto>)>
+        }
+
         class InMemoryEnergyStore {
             -object _lock
-            -List~Meter~ _meters
-            -List~MeterReading~ _readings
-            +GetAllMeters() IReadOnlyList~Meter~
+            -List<Meter> _meters
+            -List<MeterReading> _readings
+            +GetAllMeters() IReadOnlyList<Meter>
             +GetMeter(Guid id) Meter
             +AddMeter(Meter meter) Meter
             +UpdateMeterStatus(Guid id, MeterStatus status) bool
-            +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList~MeterReading~
+            +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList<MeterReading>
+            +GetLastReading(Guid meterId) MeterReading
+            +AddReading(Guid meterId, DateTimeOffset recordedAt, decimal value) AcceptReadingResult
+            +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) ConsumptionResult
+            +Reset() void
+        }
+
+        class SqliteEnergyStore {
+            -object DbLock
+            -EnergyDbContext _db
+            +GetAllMeters() IReadOnlyList<Meter>
+            +GetMeter(Guid id) Meter
+            +AddMeter(Meter meter) Meter
+            +UpdateMeterStatus(Guid id, MeterStatus status) bool
+            +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList<MeterReading>
             +GetLastReading(Guid meterId) MeterReading
             +AddReading(Guid meterId, DateTimeOffset recordedAt, decimal value) AcceptReadingResult
             +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) ConsumptionResult
@@ -175,13 +232,21 @@ classDiagram
 
         class EnergyService {
             -IEnergyStore _store
-            +GetAllMeters() IReadOnlyList~MeterDto~
-            +GetMeter(Guid id) MeterDto
-            +RegisterMeter(RegisterMeterRequest request) RegistrationResult
-            +DecommissionMeter(Guid id) DecommissionResult
+            +GetAllMeters() IReadOnlyList<MeterDto>
+            +SearchMeters(string? search, string? type, string? status) (bool, string?, string?, IReadOnlyList<MeterDto>?)
+            +GetMeter(Guid id) MeterDto?
+            +RegisterMeter(RegisterMeterRequest request) (bool, string?, string?, MeterDto?)
+            +DecommissionMeter(Guid id) (bool, string?, string?)
             +SubmitReading(Guid meterId, SubmitReadingRequest request) AcceptReadingResult
-            +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList~MeterReadingDto~
-            +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) ConsumptionResult
+            +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList<MeterReadingDto>
+            +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) (bool, string?, string?, ConsumptionDto?)
+        }
+
+        class MaintenanceService {
+            -EnergyDbContext _db
+            +SuspendAsync(Guid meterId, SuspendMeterRequest request, CancellationToken) Task<MaintenanceOperationResult>
+            +RestoreAsync(Guid meterId, RestoreMeterRequest request, CancellationToken) Task<MaintenanceOperationResult>
+            +GetLogsAsync(Guid meterId, CancellationToken) Task<(bool, IReadOnlyList<MaintenanceLogDto>)>
         }
     }
 
@@ -192,6 +257,7 @@ classDiagram
             +string Location
             +DateTimeOffset? InstalledAt
             +decimal? Coefficient
+            +string? Notes
         }
 
         class SubmitReadingRequest {
@@ -207,6 +273,7 @@ classDiagram
             +string Status
             +DateTimeOffset InstalledAt
             +decimal Coefficient
+            +string? Notes
         }
 
         class MeterReadingDto {
@@ -234,9 +301,40 @@ classDiagram
 
         class AcceptReadingResult {
             +bool Accepted
-            +string Code
-            +string Message
-            +MeterReadingDto Reading
+            +string? Code
+            +string? Message
+            +MeterReadingDto? Reading
+        }
+
+        class SuspendMeterRequest {
+            +string ActNumber
+            +string Reason
+            +int PlannedDays
+        }
+
+        class RestoreMeterRequest {
+            +string ActNumber
+            +string Reason
+        }
+
+        class MaintenanceLogDto {
+            +Guid Id
+            +Guid MeterId
+            +string Action
+            +string ActNumber
+            +string Reason
+            +int? PlannedDays
+            +string? Warning
+            +DateTimeOffset PerformedAt
+        }
+
+        class MaintenanceOperationResult {
+            +bool Success
+            +string? ErrorCode
+            +string? Message
+            +string? Warning
+            +MeterDto? Meter
+            +MaintenanceLogDto? Log
         }
     }
 
@@ -251,6 +349,9 @@ classDiagram
             +GetMeterReadings(Guid id, DateTimeOffset? from, DateTimeOffset? to) IResult
             +CalculateConsumption(Guid id, string from, string to) IResult
             +HealthCheck() IResult
+            +SuspendMeter(Guid id, SuspendMeterRequest request) IResult
+            +RestoreMeter(Guid id, RestoreMeterRequest request) IResult
+            +GetMaintenanceLogs(Guid id) IResult
         }
 
         class Labka_Client {
@@ -263,23 +364,38 @@ classDiagram
             +CalculateConsumptionAsync(HttpClient http) Task
             +DecommissionMeterAsync(HttpClient http) Task
             +RunAutomatedDemoAsync(HttpClient http) Task
+            +SearchMetersAsync(HttpClient http) Task
+            +SuspendMeterForService(HttpClient http) Task
+            +RestoreMeterFromService(HttpClient http) Task
+            +ViewMaintenanceLogsAsync(HttpClient http) Task
+            +ShowResponseAsync(HttpResponseMessage response) Task
         }
     }
 
     %% Relationships
     Meter --> MeterStatus : has
-    Meter "1" --> "0..*" MeterReading : relates to
+    Meter "1" --> "0..*" MeterReading : показники (MeterId)
+    Meter "1" --> "0..*" MaintenanceLog : журнал (MeterId)
     InMemoryEnergyStore ..|> IEnergyStore : implements
     InMemoryEnergyStore o-- Meter : stores in-memory
     InMemoryEnergyStore o-- MeterReading : stores in-memory
     InMemoryEnergyStore ..> ReadingRules : validates using
+    SqliteEnergyStore ..|> IEnergyStore : implements
+    SqliteEnergyStore --> EnergyDbContext : uses (Scoped DI)
+    EnergyDbContext --> Meter : maps to table Meters
+    EnergyDbContext --> MeterReading : maps to table MeterReadings
+    EnergyDbContext --> MaintenanceLog : maps to table MaintenanceLogs
     EnergyService --> IEnergyStore : depends on
     EnergyService ..> ReadingRules : uses
+    MaintenanceService ..> MeterLifecycleRules : uses
+    MaintenanceService --> IMaintenanceService : implements
     Program_API --> EnergyService : invokes
+    Program_API --> MaintenanceService : invokes
     Labka_Client ..> Program_API : HTTP REST JSON
     EnergyService ..> MeterDto : returns
     EnergyService ..> MeterReadingDto : returns
     EnergyService ..> ConsumptionDto : returns
+    MaintenanceService ..> MaintenanceOperationResult : returns
 ```
 
 ---
@@ -335,39 +451,64 @@ classDiagram
         +decimal Value
     }
 
+    class MaintenanceLog {
+        +Guid Id
+        +Guid MeterId
+        +string Action
+        +string ActNumber
+        +string Reason
+        +int? PlannedDays
+        +string? Warning
+        +DateTimeOffset PerformedAt
+    }
+
     class EnergyDbContext {
-        +DbSet~Meter~ Meters
-        +DbSet~MeterReading~ Readings
+        +DbSet<Meter> Meters
+        +DbSet<MeterReading> Readings
+        +DbSet<MaintenanceLog> MaintenanceLogs
         #OnModelCreating(ModelBuilder modelBuilder) void
     }
 
     class IEnergyStore {
         <<interface>>
-        +GetAllMeters(string? search, string? type, MeterStatus? status) IReadOnlyList~Meter~
+        +GetAllMeters(string? search, string? type, MeterStatus? status) IReadOnlyList<Meter>
         +GetMeter(Guid id) Meter
         +AddMeter(Meter meter) Meter
         +UpdateMeterStatus(Guid id, MeterStatus status) bool
-        +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList~MeterReading~
+        +GetReadings(Guid meterId, DateTimeOffset? from, DateTimeOffset? to) IReadOnlyList<MeterReading>
         +AddReading(Guid meterId, DateTimeOffset recordedAt, decimal value) AcceptReadingResult
         +CalculateConsumption(Guid meterId, DateTimeOffset from, DateTimeOffset to) ConsumptionResult
     }
 
+    class IMaintenanceService {
+        <<interface>>
+        +SuspendAsync(Guid meterId, SuspendMeterRequest request, CancellationToken) Task<MaintenanceOperationResult>
+        +RestoreAsync(Guid meterId, RestoreMeterRequest request, CancellationToken) Task<MaintenanceOperationResult>
+        +GetLogsAsync(Guid meterId, CancellationToken) Task<(bool, IReadOnlyList<MaintenanceLogDto>)>
+    }
+
     class InMemoryEnergyStore {
         -object _lock
-        -List~Meter~ _meters
-        -List~MeterReading~ _readings
+        -List<Meter> _meters
+        -List<MeterReading> _readings
     }
 
     class SqliteEnergyStore {
         -EnergyDbContext _db
     }
 
+    class MaintenanceService {
+        -EnergyDbContext _db
+    }
+
     Meter "1" --> "0..*" MeterReading : показники (MeterId)
+    Meter "1" --> "0..*" MaintenanceLog : журнал (MeterId)
     InMemoryEnergyStore ..|> IEnergyStore : implements
     SqliteEnergyStore ..|> IEnergyStore : implements
     SqliteEnergyStore --> EnergyDbContext : uses (Scoped DI)
     EnergyDbContext --> Meter : maps to table Meters
     EnergyDbContext --> MeterReading : maps to table MeterReadings
+    EnergyDbContext --> MaintenanceLog : maps to table MaintenanceLogs
 ```
 
 ### 6.2. Відповідність класів таблицям реляційної бази даних SQLite (ORM Mapping)
@@ -388,4 +529,66 @@ classDiagram
 | `MeterReading.MeterId` (`Guid`) | `MeterId` | `TEXT NOT NULL`, **Foreign Key (`FK_MeterReadings_Meters_MeterId`)** | Зовнішній ключ до `Meters.Id` (кратність `1` до `0..*`, `Cascade`) |
 | `MeterReading.RecordedAt` (`DateTimeOffset`) | `RecordedAt` | `INTEGER NOT NULL` (UTC Ticks), **Unique Index `(MeterId, RecordedAt)`** | Момент фіксації показника; унікальний індекс унеможливлює дублікати часу |
 | `MeterReading.Value` (`decimal`) | `Value` | `TEXT NOT NULL` (InvariantCulture) | Точне числове значення показника |
+| **`MaintenanceLog`** | Таблиця **`MaintenanceLogs`** | — | Сутність журналу обслуговування (додано в Спринті S2) |
+| `MaintenanceLog.Id` (`Guid`) | `Id` | `TEXT NOT NULL`, **Primary Key (`PK_MaintenanceLogs`)** | Унікальний ідентифікатор запису журналу |
+| `MaintenanceLog.MeterId` (`Guid`) | `MeterId` | `TEXT NOT NULL`, **Foreign Key (`FK_MaintenanceLogs_Meters_MeterId`)** | Зовнішній ключ до `Meters.Id` (кратність `1` до `0..*`, `Cascade`) |
+| `MaintenanceLog.Action` (`string`) | `Action` | `TEXT NOT NULL`, `MaxLength(32)` | Тип дії: `Suspend` або `Restore` |
+| `MaintenanceLog.ActNumber` (`string`) | `ActNumber` | `TEXT NOT NULL`, `MaxLength(32)` | Номер акта повірки або відновлення |
+| `MaintenanceLog.Reason` (`string`) | `Reason` | `TEXT NOT NULL`, `MaxLength(250)` | Причина операції |
+| `MaintenanceLog.PlannedDays` (`int?`) | `PlannedDays` | `INTEGER NULL` | Плановий термін повірки в днях (для `Suspend`) |
+| `MaintenanceLog.Warning` (`string?`) | `Warning` | `TEXT NULL`, `MaxLength(300)` | Попередження при `plannedDays > 30` |
+| `MaintenanceLog.PerformedAt` (`DateTimeOffset`) | `PerformedAt` | `INTEGER NOT NULL` (UTC Ticks) | Час виконання операції у форматі тактів UTC |
 
+---
+
+## 7. Нововведення Спринту S2: Журнал обслуговування MaintenanceLogs
+
+У Спринті S2 додано нову сутність `MaintenanceLog` для збереження історії метрологічних повірок лічильників.
+
+### 7.1. Архітектура MaintenanceService
+
+- **`MaintenanceService`** — реалізує `IMaintenanceService`, використовує конструкторний DI `EnergyDbContext`.
+- **Методи:**
+  - `SuspendAsync(meterId, request)` — призупиняє лічильник, створює запис `MaintenanceLog` з `Action = "Suspend"`, перевіряє `MeterLifecycleRules`.
+  - `RestoreAsync(meterId, request)` — відновлює лічильник, створює запис `MaintenanceLog` з `Action = "Restore"`, перевіряє `MeterLifecycleRules`.
+  - `GetLogsAsync(meterId)` — повертає історію обслуговування.
+
+### 7.2. Атомарність транзакцій
+
+Усі зміни (статус лічильника + запис у `MaintenanceLogs`) виконуються в одній транзакції через `await _db.SaveChangesAsync(cancellationToken)`. Перевірено тестом з SQLite-тригером, що імітує помилку запису — у такому випадку статус лічильника не змінюється, а запис у логах не створюється (повний відкат).
+
+### 7.3. Валідація MeterLifecycleRules
+
+- `EvaluateSuspend`: перевіряє стан (Active), валідність акта (3-32 символи), причини (не порожня, до 250 символів), плановий термін (1-90 днів). Повертає `warning`, якщо `plannedDays > 30`.
+- `EvaluateRestore`: перевіряє стан (Suspended), валідність акта та причини. Не дозволяє відновити `Decommissioned` або `Active` лічильник.
+
+### 7.4. Ендпоінти API
+
+- `POST /api/meters/{id}/suspend` — призупинення на повірку
+- `POST /api/meters/{id}/restore` — відновлення після повірки
+- `GET /api/meters/{id}/maintenance` — перегляд журналу обслуговування
+
+### 7.5. Консольний клієнт (Labka.Client)
+
+- Пункт **9**: Призупинення лічильника на повірку (введення ActNumber, Reason, PlannedDays)
+- Пункт **10**: Відновлення після повірки (введення ActNumber, Reason)
+- Пункт **11**: Перегляд журналу обслуговування
+- Автоматизована демонстрація (пункт 7) розширена кроками 12-13 для повного сценарію US-02
+
+---
+
+## 8. Зіставлення проєктної моделі та реалізації S2
+
+| Елемент | Проєктна модель (ЛР №3) | Реалізація (S2) | Причина зміни |
+| --- | --- | --- | --- |
+| **MaintenanceLog** | Не було | Нова сутність з `Action`, `ActNumber`, `Reason`, `PlannedDays`, `Warning`, `PerformedAt` | Потрібно для фіксації історії повірок |
+| **MeterLifecycleRules** | Не було | Статичний клас для валідації зміни стану | Визначення правил переходу між станами (Active → Suspended → Active) |
+| **IMaintenanceService** | Не було | Інтерфейс для атомарних операцій | Розділення відповідальності та тестованість |
+| **MaintenanceService** | Не було | Реалізація через `EnergyDbContext` (Scoped DI) | Використання EF Core для транзакційної цілісності |
+| **Пункт 9-11 меню** | Не було | Додані до `Labka.Client` | Інтерактивна підтримка US-02 |
+
+---
+
+## 9. Підсумок
+
+Архітектура системи еволюціонує від in-memory сховища до повноцінного реляційного збереження через EF Core + SQLite, з розділенням відповідальності між `EnergyService` (базові CRUD операції з лічильниками та показниками) та `MaintenanceService` (операції зі зміною стану та журналом обслуговування). Консольний клієнт надає повний інтерактивний доступ до всіх функцій через українське меню.
