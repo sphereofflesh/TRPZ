@@ -7,12 +7,13 @@
 ## Опис сценарію
 
 Клієнт (`Labka.Client`) надсилає HTTP POST запит із датою/часом (`recordedAt`) та числовим значенням (`value`) на адресу `/api/meters/{id}/readings`.
-Сервер перевіряє наявність лічильника, валідує вхідні значення за правилами `ReadingRules`, звіряє попередній показник лічильника у сховищі `InMemoryEnergyStore`.
+Сервер перевіряє наявність лічильника, валідує вхідні значення за правилами `ReadingRules`, звіряє попередній показник лічильника у сховищі `InMemoryEnergyStore` / `SqliteEnergyStore`.
 Залежно від результатів валідації:
 1. Якщо час не пізніший за попередній — повертається помилка 409 `invalid_date`, стан даних залишається незмінним.
 2. Якщо значення менше за попереднє — повертається помилка 409 `lower_value`, стан даних залишається незмінним.
 3. Якщо лічильник виведено з експлуатації — повертається помилка 409 `meter_decommissioned`, стан даних залишається незмінним.
-4. Якщо всі перевірки пройдено — новий запис додається до колекції в пам'яті (захищено блокуванням `lock`), і клієнту повертається статус 201 Created із даними збереженого показника.
+4. Якщо лічильник перебуває в стані `Suspended` — повертається помилка 409 `meter_suspended`, стан даних залишається незмінним.
+5. Якщо всі перевірки пройдено — новий запис додається до колекції в пам'яті (захищено блокуванням `lock`) або зберігається в SQLite (через EF Core), і клієнту повертається статус 201 Created із даними збереженого показника.
 
 ## Діаграма послідовності (Mermaid)
 
@@ -24,7 +25,7 @@ sequenceDiagram
     participant API as Web API (Endpoints)
     participant Service as EnergyService
     participant Rules as ReadingRules
-    participant Store as InMemoryEnergyStore
+    participant Store as InMemoryEnergyStore / SqliteEnergyStore
 
     Operator->>Client: Введення ID лічильника, дати/часу та значення
     Client->>API: POST /api/meters/{id}/readings { recordedAt, value }
@@ -32,7 +33,7 @@ sequenceDiagram
     Service->>Store: AddReading(meterId, recordedAt, value)
     
     activate Store
-    Note over Store: Вхід у блок lock(_lock)
+    Note over Store: Вхід у блок lock(_lock) (InMemory) або транзакція EF Core (SQLite)
     Store->>Rules: ValidValue(value)
     Rules-->>Store: true / false
     
@@ -51,6 +52,11 @@ sequenceDiagram
         Service-->>API: 409 Conflict (ApiError)
         API-->>Client: HTTP 409 meter_decommissioned
         Client-->>Operator: Повідомлення: "Лічильник виведено з експлуатації. Внесення показників заблоковано"
+    else Лічильник Suspended
+        Store-->>Service: AcceptReadingResult(false, "meter_suspended")
+        Service-->>API: 409 Conflict (ApiError)
+        API-->>Client: HTTP 409 meter_suspended
+        Client-->>Operator: Повідомлення: "Лічильник призупинено на повірку. Внесення показників тимчасово заблоковано"
     else Отримання попереднього показника
         Store->>Store: Останній показник за RecordedAt
         alt Час <= попереднього запису (invalid_date)
@@ -64,8 +70,8 @@ sequenceDiagram
             API-->>Client: HTTP 409 lower_value (дані незмінні)
             Client-->>Operator: Повідомлення: "Нове значення показника не може бути меншим за попереднє"
         else Усі перевірки успішні
-            Store->>Store: _readings.Add(new MeterReading)
-            Note over Store: Запис додано до пам'яті
+            Store->>Store: _readings.Add(new MeterReading) або _db.Readings.Add()
+            Note over Store: Запис додано до пам'яті або SQLite
             Store-->>Service: AcceptReadingResult(true, null, MeterReadingDto)
             Service-->>API: 201 Created (MeterReadingDto)
             API-->>Client: HTTP 201 Created { id, meterId, recordedAt, value }
