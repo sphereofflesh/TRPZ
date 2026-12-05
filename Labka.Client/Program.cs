@@ -431,26 +431,31 @@ public class Program
         var s2Meter = await regS2Res.Content.ReadFromJsonAsync<JsonElement>();
         var s2MeterId = s2Meter.GetProperty("id").GetGuid();
 
-        Console.WriteLine($"\n[КРОК 12b] Спринт S2: Призупинення лічильника {s2MeterId} на 45 днів з попередженням");
+        Console.WriteLine($"\n[КРОК 12b] Спринт S2: Спроба призупинення з невалідним терміном 400 (invalid_planned_days)");
+        var invalidSuspendReq = new { ActNumber = "ACT-2026-S2-BAD", Reason = "Планова поверка", PlannedDays = 400 };
+        var invalidSusRes = await http.PostAsJsonAsync($"/api/meters/{s2MeterId}/suspend", invalidSuspendReq);
+        await ShowResponseAsync(invalidSusRes);
+
+        Console.WriteLine($"\n[КРОК 12c] Спринт S2: Призупинення лічильника {s2MeterId} на 45 днів з попередженням");
         var suspendReq = new { ActNumber = "ACT-2026-S2", Reason = "Планова поверка", PlannedDays = 45 };
         var susRes = await http.PostAsJsonAsync($"/api/meters/{s2MeterId}/suspend", suspendReq);
         await ShowResponseAsync(susRes);
 
-        Console.WriteLine($"\n[КРОК 12c] Спринт S2: Спроба внести показник у призупинному лічильнику (409 Conflict meter_suspended)");
+        Console.WriteLine($"\n[КРОК 12d] Спринт S2: Спроба внести показник у призупинному лічильнику (409 Conflict meter_suspended)");
         var rBlock = new { recordedAt = DateTimeOffset.Parse("2026-08-02T00:00:00Z"), value = 1300.0m };
         var blockRes = await http.PostAsJsonAsync($"/api/meters/{s2MeterId}/readings", rBlock);
         await ShowResponseAsync(blockRes);
 
-        Console.WriteLine($"\n[КРОК 12d] Спринт S2: Відновлення після повірки (Restore)");
+        Console.WriteLine($"\n[КРОК 12e] Спринт S2: Відновлення після повірки (Restore)");
         var restoreReq = new { ActNumber = "ACT-2026-S2-2", Reason = "Повірку завершено" };
         var resRes = await http.PostAsJsonAsync($"/api/meters/{s2MeterId}/restore", restoreReq);
         await ShowResponseAsync(resRes);
 
-        Console.WriteLine($"\n[КРОК 12e] Спринт S2: Перегляд журналу обслуговування MaintenanceLogs");
+        Console.WriteLine($"\n[КРОК 12f] Спринт S2: Перегляд журналу обслуговування MaintenanceLogs");
         var logsRes = await http.GetAsync($"/api/meters/{s2MeterId}/maintenance");
         await ShowResponseAsync(logsRes);
 
-        Console.WriteLine($"\n[КРОК 12f] Спринт S2: Повне списання (Decommission)");
+        Console.WriteLine($"\n[КРОК 12g] Спринт S2: Повне списання (Decommission)");
         var decRes2 = await http.PostAsJsonAsync($"/api/meters/{s2MeterId}/decommission", new { reason = "Тестове виведення" });
         await ShowResponseAsync(decRes2);
 
