@@ -124,6 +124,71 @@ public class EnergyService
         return _store.CalculateConsumption(meterId, from, to);
     }
 
+    public (bool Success, string? ErrorCode, string? Message, SystemSummaryDto? Summary) GetSummary(string? type = null)
+    {
+        if (type is not null && type.Length > 64)
+        {
+            return (false, "invalid_filter", "Тип ресурсу для фільтрації не може перевищувати 64 символи.", null);
+        }
+
+        var normalizedType = string.IsNullOrWhiteSpace(type) ? null : type.Trim();
+        var meters = _store.GetAllMeters(type: normalizedType);
+
+        var items = new List<MeterSummaryItemDto>(meters.Count);
+        int activeCount = 0;
+        int suspendedCount = 0;
+        int decommissionedCount = 0;
+        int totalReadings = 0;
+
+        foreach (var meter in meters)
+        {
+            switch (meter.Status)
+            {
+                case MeterStatus.Active:
+                    activeCount++;
+                    break;
+                case MeterStatus.Suspended:
+                    suspendedCount++;
+                    break;
+                case MeterStatus.Decommissioned:
+                    decommissionedCount++;
+                    break;
+            }
+
+            var readings = _store.GetReadings(meter.Id);
+            totalReadings += readings.Count;
+
+            var firstReading = readings.FirstOrDefault();
+            var lastReading = readings.LastOrDefault();
+            var totalConsumption = readings.Count >= 2 && firstReading is not null && lastReading is not null
+                ? (lastReading.Value - firstReading.Value) * meter.Coefficient
+                : 0m;
+
+            items.Add(new MeterSummaryItemDto(
+                meter.Id,
+                meter.SerialNumber,
+                meter.Type,
+                meter.Location,
+                meter.Status.ToString(),
+                readings.Count,
+                lastReading?.Value,
+                lastReading?.RecordedAt,
+                totalConsumption,
+                meter.Coefficient));
+        }
+
+        var summary = new SystemSummaryDto(
+            meters.Count,
+            activeCount,
+            suspendedCount,
+            decommissionedCount,
+            totalReadings,
+            DateTimeOffset.UtcNow,
+            items);
+
+        return (true, null, null, summary);
+    }
+
     private static MeterDto MapToDto(Meter m) => new(
         m.Id,
         m.SerialNumber,
