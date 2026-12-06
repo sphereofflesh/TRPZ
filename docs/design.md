@@ -1,4 +1,4 @@
-# Проєктна модель та фактична структура v1.1.0
+# Проєктна модель та фактична структура v2.0.0
 
 ## 1. Use Case Diagram
 
@@ -109,7 +109,7 @@ stateDiagram-v2
 
 ---
 
-## 4. Командна діаграма класів фактичної реалізації v1.1.0
+## 4. Командна діаграма класів фактичної реалізації v2.0.0
 
 Нижче наведено фактичну архітектуру C# компонентів рішення `Labka`, отриману в результаті зворотного проєктування (reverse engineering). Вона відображає серверну частину (Web API), предметні моделі, сервіси пам'яті з синхронізацією `lock`, DTO/контракти та консольний клієнт (`Labka.Client`).
 
@@ -234,6 +234,7 @@ classDiagram
             -IEnergyStore _store
             +GetAllMeters() IReadOnlyList<MeterDto>
             +SearchMeters(string? search, string? type, string? status) (bool, string?, string?, IReadOnlyList<MeterDto>?)
+            +GetSummary(string? type) (bool, string?, string?, SystemSummaryDto?)
             +GetMeter(Guid id) MeterDto?
             +RegisterMeter(RegisterMeterRequest request) (bool, string?, string?, MeterDto?)
             +DecommissionMeter(Guid id) (bool, string?, string?)
@@ -294,6 +295,24 @@ classDiagram
             +decimal Coefficient
         }
 
+        class SystemSummaryDto {
+            +int TotalMeters
+            +int ActiveMeters
+            +int SuspendedMeters
+            +int DecommissionedMeters
+            +int TotalReadings
+            +DateTimeOffset GeneratedAtUtc
+            +IReadOnlyList~MeterSummaryItemDto~ Meters
+        }
+
+        class MeterSummaryItemDto {
+            +Guid MeterId
+            +string Type
+            +string Status
+            +int ReadingsCount
+            +decimal TotalConsumption
+        }
+
         class ApiError {
             +string Code
             +string Message
@@ -342,6 +361,7 @@ classDiagram
         class Program_API {
             <<ASP.NET Core Web API>>
             +GetAllMeters() IResult
+            +GetSystemSummary(string? type) IResult
             +GetMeterById(Guid id) IResult
             +RegisterMeter(RegisterMeterRequest request) IResult
             +DecommissionMeter(Guid id) IResult
@@ -357,18 +377,33 @@ classDiagram
         class Labka_Client {
             <<Console Client>>
             +Main(string[] args) Task
-            +GetAllMetersAsync(HttpClient http) Task
-            +RegisterMeterAsync(HttpClient http) Task
-            +SubmitReadingAsync(HttpClient http) Task
-            +ViewHistoryAsync(HttpClient http) Task
-            +CalculateConsumptionAsync(HttpClient http) Task
-            +DecommissionMeterAsync(HttpClient http) Task
             +RunAutomatedDemoAsync(HttpClient http) Task
-            +SearchMetersAsync(HttpClient http) Task
-            +SuspendMeterForService(HttpClient http) Task
-            +RestoreMeterFromService(HttpClient http) Task
-            +ViewMaintenanceLogsAsync(HttpClient http) Task
-            +ShowResponseAsync(HttpResponseMessage response) Task
+            -GetSystemSummaryAsync(EnergyApiClient apiClient) Task
+            -ShowApiResponse(ApiResponse response) void
+        }
+
+        class EnergyApiClient {
+            -HttpClient _http
+            +GetAllMetersAsync() Task~ApiResponse~
+            +SearchMetersAsync(search, type, status) Task~ApiResponse~
+            +RegisterMeterAsync(serialNumber, type, location, coefficient, installedAt, notes) Task~ApiResponse~
+            +SubmitReadingAsync(meterId, recordedAt, value) Task~ApiResponse~
+            +GetReadingsAsync(meterId) Task~ApiResponse~
+            +CalculateConsumptionAsync(meterId, from, to) Task~ApiResponse~
+            +DecommissionMeterAsync(meterId, reason) Task~ApiResponse~
+            +SuspendMeterAsync(meterId, actNumber, reason, plannedDays) Task~ApiResponse~
+            +RestoreMeterAsync(meterId, actNumber, reason) Task~ApiResponse~
+            +GetMaintenanceLogsAsync(meterId) Task~ApiResponse~
+            +GetSummaryAsync(type) Task~ApiResponse~
+        }
+
+        class ApiResponse {
+            +HttpStatusCode StatusCode
+            +bool IsSuccess
+            +string RawBody
+            +string? Warning
+            +string PrettyBody
+            +Deserialize~T~() T
         }
     }
 
@@ -391,10 +426,15 @@ classDiagram
     MaintenanceService --> IMaintenanceService : implements
     Program_API --> EnergyService : invokes
     Program_API --> MaintenanceService : invokes
-    Labka_Client ..> Program_API : HTTP REST JSON
+    Labka_Client ..> EnergyApiClient : викликає фасад
+    Labka_Client ..> ApiResponse : показує результат
+    EnergyApiClient ..> Program_API : HTTP REST JSON
+    EnergyApiClient ..> ApiResponse : повертає
     EnergyService ..> MeterDto : returns
     EnergyService ..> MeterReadingDto : returns
     EnergyService ..> ConsumptionDto : returns
+    EnergyService ..> SystemSummaryDto : повертає
+    SystemSummaryDto "1" *-- "0..*" MeterSummaryItemDto : містить
     MaintenanceService ..> MaintenanceOperationResult : returns
 ```
 
