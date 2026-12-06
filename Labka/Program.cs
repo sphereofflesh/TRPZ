@@ -175,7 +175,9 @@ app.MapPost("/api/meters", (RegisterMeterRequest request, EnergyService service)
     var (success, errorCode, message, meter) = service.RegisterMeter(request);
     if (!success)
     {
-        return Results.BadRequest(new ApiError(errorCode ?? "invalid_meter", message ?? "Помилка валідації лічильника."));
+        return errorCode == "duplicate_serial_number"
+            ? Results.Conflict(new ApiError(errorCode, message ?? "Лічильник із таким серійним номером уже зареєстрований."))
+            : Results.BadRequest(new ApiError(errorCode ?? "invalid_meter", message ?? "Помилка валідації лічильника."));
     }
 
     return Results.Created($"/api/meters/{meter!.Id}", meter);
