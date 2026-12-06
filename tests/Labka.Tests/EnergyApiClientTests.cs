@@ -121,4 +121,27 @@ public sealed class EnergyApiClientTests
         Assert.Equal(HttpStatusCode.BadRequest, badResult.StatusCode);
         Assert.Contains("invalid_filter", badResult.PrettyBody);
     }
+
+    [Fact]
+    public async Task RegisterMeterAsync_WhenServerReturnsDuplicateSerialConflict_Preserves409AndPayload()
+    {
+        var handler = new FakeHttpHandler(
+            HttpStatusCode.Conflict,
+            "{\"code\":\"duplicate_serial_number\",\"message\":\"Лічильник із серійним номером 'EL-2026-001' уже зареєстрований.\"}");
+        var facade = CreateClient(handler);
+
+        var result = await facade.RegisterMeterAsync(
+            "EL-2026-001",
+            "Електроенергія",
+            "кв. 1",
+            1.0m,
+            DateTimeOffset.Parse("2026-12-01T00:00:00Z"));
+
+        Assert.Equal(HttpMethod.Post, handler.RequestMethod);
+        Assert.Equal("http://localhost:5052/api/meters", handler.RequestUri?.ToString());
+        Assert.Contains("EL-2026-001", handler.RequestBody);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(HttpStatusCode.Conflict, result.StatusCode);
+        Assert.Contains("duplicate_serial_number", result.PrettyBody);
+    }
 }
