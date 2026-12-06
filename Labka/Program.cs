@@ -144,6 +144,20 @@ app.MapGet("/api/meters", (string? search, string? type, string? status, EnergyS
 .WithName("GetAllMeters")
 .WithOpenApi();
 
+// US-04 (Sprint S3): System-wide meter summary report
+app.MapGet("/api/meters/summary", (string? type, EnergyService service) =>
+{
+    var (success, errorCode, message, summary) = service.GetSummary(type);
+    if (!success)
+    {
+        return Results.BadRequest(new ApiError(errorCode ?? "invalid_filter", message ?? "Некоректні параметри фільтрації."));
+    }
+
+    return Results.Ok(summary);
+})
+.WithName("GetSystemSummary")
+.WithOpenApi();
+
 // UC-02: Get meter by ID
 app.MapGet("/api/meters/{id:guid}", (Guid id, EnergyService service) =>
 {

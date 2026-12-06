@@ -86,3 +86,25 @@ public sealed record MaintenanceOperationResult(
     MaintenanceLogDto? Log
 );
 
+public sealed record MeterSummaryItemDto(
+    Guid MeterId,
+    string SerialNumber,
+    string Type,
+    string Location,
+    string Status,
+    int ReadingsCount,
+    decimal? LatestValue,
+    DateTimeOffset? LatestRecordedAt,
+    decimal TotalConsumption,
+    decimal Coefficient
+);
+
+public sealed record SystemSummaryDto(
+    int TotalMeters,
+    int ActiveMeters,
+    int SuspendedMeters,
+    int DecommissionedMeters,
+    int TotalReadings,
+    DateTimeOffset GeneratedAtUtc,
+    IReadOnlyList<MeterSummaryItemDto> Meters
+);

@@ -14,5 +14,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Labka\Labka.csproj" />
+    <ProjectReference Include="..\..\Labka.Client\Labka.Client.csproj" />
   </ItemGroup>
 </Project>
