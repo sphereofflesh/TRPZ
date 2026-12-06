@@ -60,14 +60,23 @@ public class EnergyService
 
     public (bool Success, string? ErrorCode, string? Message, MeterDto? Meter) RegisterMeter(RegisterMeterRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.SerialNumber))
+        var serial = request.SerialNumber?.Trim();
+        if (string.IsNullOrWhiteSpace(serial))
             return (false, "invalid_serial_number", "Серійний номер не може бути порожнім.", null);
+        if (serial.Length > 64)
+            return (false, "invalid_serial_number", "Серійний номер не може перевищувати 64 символи.", null);
 
-        if (string.IsNullOrWhiteSpace(request.Type))
+        var type = request.Type?.Trim();
+        if (string.IsNullOrWhiteSpace(type))
             return (false, "invalid_type", "Тип лічильника не може бути порожнім.", null);
+        if (type.Length > 64)
+            return (false, "invalid_type", "Тип лічильника не може перевищувати 64 символи.", null);
 
-        if (string.IsNullOrWhiteSpace(request.Location))
+        var location = request.Location?.Trim();
+        if (string.IsNullOrWhiteSpace(location))
             return (false, "invalid_location", "Місце встановлення не може бути порожнім.", null);
+        if (location.Length > 256)
+            return (false, "invalid_location", "Місце встановлення не може перевищувати 256 символів.", null);
 
         if (request.Notes is not null && request.Notes.Length > 500)
             return (false, "invalid_notes", "Примітка до лічильника не може перевищувати 500 символів.", null);
@@ -76,12 +85,17 @@ public class EnergyService
         if (!ReadingRules.ValidCoefficient(coef))
             return (false, "invalid_coefficient", "Некоректний коефіцієнт лічильника (має бути > 0).", null);
 
+        var duplicateExists = _store.GetAllMeters()
+            .Any(m => string.Equals(m.SerialNumber.Trim(), serial, StringComparison.OrdinalIgnoreCase));
+        if (duplicateExists)
+            return (false, "duplicate_serial_number", $"Лічильник із серійним номером '{serial}' уже зареєстрований.", null);
+
         var meter = new Meter
         {
             Id = Guid.NewGuid(),
-            SerialNumber = request.SerialNumber.Trim(),
-            Type = request.Type.Trim(),
-            Location = request.Location.Trim(),
+            SerialNumber = serial,
+            Type = type,
+            Location = location,
             Status = MeterStatus.Active,
             InstalledAt = request.InstalledAt?.ToUniversalTime() ?? DateTimeOffset.UtcNow,
             Coefficient = coef,
