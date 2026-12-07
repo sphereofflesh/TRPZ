@@ -1,49 +1,48 @@
-# Діаграма послідовності: UC-02 Реєстрація нового лічильника
+# Діаграма послідовності UC-02 — реєстрація нового лічильника
 
 **Автор реалізації:** Трофименко Арсеній  
 **Рецензент:** Ткаченко Богдан  
-**Пов'язані вимоги:** FR-02, UC-02, AC-02  
+**Пов'язані вимоги:** FR-02, UC-02, AC-02, NFR-04
 
-## Опис сценарію
+Пункт 2 консольного меню надсилає `POST /api/meters` через `EnergyApiClient`. Серійний номер, тип і місце встановлення обов'язкові після видалення крайніх пробілів. Максимальна довжина цих полів становить 64, 64 і 256 символів відповідно. Примітка може містити до 500 символів. Коефіцієнт має бути додатним і за замовчуванням дорівнює 1.
 
-Клієнт надсилає HTTP POST запит на адресу `/api/meters` із серійним номером, типом ресурсу, локацією встановлення та коефіцієнтом.
-Сервер валідує параметри:
-1. Якщо серійний номер, тип або локація порожні — повертається помилка 400 Bad Request.
-2. Якщо коефіцієнт не є додатним числом — повертається помилка 400 Bad Request.
-3. Якщо дані валідні — створюється новий об'єкт `Meter` у стані `Active`, зберігається в сховищі `InMemoryEnergyStore` (під блокуванням `lock`), і клієнту повертається статус 201 Created із DTO зареєстрованого лічильника.
-
-## Діаграма послідовності (Mermaid)
+| Умова | Результат |
+| --- | --- |
+| Некоректне поле | `400 Bad Request` з відповідним кодом `invalid_serial_number`, `invalid_type`, `invalid_location`, `invalid_notes` або `invalid_coefficient` |
+| Серійний номер уже є у сховищі | `409 Conflict` з кодом `duplicate_serial_number`. Порівняння ігнорує регістр і крайні пробіли. Новий запис не створюється. |
+| Валідний запит з новим номером | `201 Created` з DTO лічильника у стані `Active` та заголовком `Location` |
 
 ```mermaid
 sequenceDiagram
     autonumber
     actor Operator as Оператор обліку
     participant Client as Labka.Client
-    participant API as Web API (Endpoints)
+    participant Facade as EnergyApiClient
+    participant API as ASP.NET Core API
     participant Service as EnergyService
-    participant Rules as ReadingRules
-    participant Store as InMemoryEnergyStore
+    participant Store as IEnergyStore (SQLite за замовчуванням)
 
-    Operator->>Client: Введення серійного номера, типу, локації, коефіцієнта
-    Client->>API: POST /api/meters { serialNumber, type, location, coefficient, installedAt }
+    Operator->>Client: Ввести дані лічильника
+    Client->>Facade: RegisterMeterAsync(...)
+    Facade->>API: POST /api/meters
     API->>Service: RegisterMeter(request)
-    
-    Service->>Rules: ValidCoefficient(coef)
-    Rules-->>Service: true / false
-    
-    alt Помилка валідації полів або коефіцієнта
-        Service-->>API: (false, "invalid_parameter", message)
-        API-->>Client: HTTP 400 Bad Request (ApiError)
-        Client-->>Operator: Повідомлення про некоректні дані
-    else Дані валідні
-        Service->>Store: AddMeter(new Meter)
-        activate Store
-        Note over Store: lock(_lock) -> _meters.Add(meter)
-        Store-->>Service: meter
-        deactivate Store
-        
-        Service-->>API: (true, null, MeterDto)
-        API-->>Client: HTTP 201 Created { id, serialNumber, status="Active", ... }
-        Client-->>Operator: Підтвердження реєстрації та відображення ID лічильника
+    Service->>Service: Нормалізувати й перевірити поля та коефіцієнт
+    alt Некоректні дані
+        Service-->>API: Код і повідомлення про помилку поля
+        API-->>Facade: 400 Bad Request (ApiError)
+    else Валідні дані
+        Service->>Store: GetAllMeters()
+        Store-->>Service: Поточні лічильники
+        alt Номер уже зареєстровано
+            Service-->>API: duplicate_serial_number
+            API-->>Facade: 409 Conflict (ApiError)
+        else Новий номер
+            Service->>Store: AddMeter(new Meter)
+            Store-->>Service: Лічильник збережено
+            Service-->>API: MeterDto
+            API-->>Facade: 201 Created (MeterDto, Location)
+        end
     end
+    Facade-->>Client: ApiResponse
+    Client-->>Operator: Показати статус і результат
 ```

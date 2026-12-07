@@ -1,9 +1,10 @@
-# Матриця простежуваності вимог (RTM v2.0.0 + Спринт S1 + Спринт S2 + Спринт S3)
+# Матриця простежуваності вимог (RTM v2.1.0-rc.1)
 
 | ID | Use Case / Sprint | Опис | Реалізований компонент / ендпоінт | Перевірка | Фактичний результат | Статус |
 | --- | --- | --- | --- | --- | --- | --- |
 | FR-01 | UC-01 | Внесення показника лічильника | `EnergyService.SubmitReading`, `SqliteEnergyStore.AddReading`, `ReadingRules`, `POST /api/meters/{id}/readings` | `SubmitReading_UC01_AcceptsValidReadingsAndStoresInOrder`; параметризований SQLite-тест | Валідний показник приймається та зберігається в історії | ПРОЙДЕНО |
 | FR-02 | UC-02 | Реєстрація нового лічильника | `EnergyService.RegisterMeter`, `SqliteEnergyStore.AddMeter`, `POST /api/meters` | `RegisterMeter_ValidData_Returns201AndAvailableInList`; перевірки невалідних даних | `201 Created`; запис зберігається зі статусом `Active` | ПРОЙДЕНО |
+| FR-02 (L8) | [UC-02](sequences/UC-02-register-sequence.md) | Повторний серійний номер і межі довжини полів | `EnergyService.RegisterMeter`, `POST /api/meters`, `EnergyApiClient.RegisterMeterAsync` | `DuplicateSerialDefectTests`; `RegisterMeterAsync_WhenServerReturnsDuplicateSerialConflict_Preserves409AndPayload` | `409 duplicate_serial_number` без нового рядка у SQLite; `400` за перевищення довжини номера, типу або локації | ПРОЙДЕНО |
 | FR-03 | UC-03 | Виведення лічильника з експлуатації | `EnergyService.DecommissionMeter`, `POST /api/meters/{id}/decommission` | `DecommissionMeter_DecommissionsAndBlocksReadings` | `200 OK`; статус `Decommissioned`, подальші показники блокуються | ПРОЙДЕНО |
 | FR-04 | UC-04 | Перегляд історії показників | `EnergyService.GetReadings`, `SqliteEnergyStore.GetReadings`, `GET /api/meters/{id}/readings` | Тести внесення та читання історії | `200 OK`; показники повертаються у хронологічному порядку | ПРОЙДЕНО |
 | FR-05 | UC-05 | Розрахунок споживання за період | `EnergyService.CalculateConsumption`, `GET /api/meters/{id}/consumption` | `CalculateConsumption_ComputesAccurateValueWithCoefficient` | Споживання обчислюється з урахуванням коефіцієнта | ПРОЙДЕНО |
@@ -23,4 +24,4 @@
 
 ## Підсумок простежуваності
 
-Базові вимоги FR-01—FR-06, US-01, US-02, US-04 та NFR-02, NFR-03, NFR-04, NFR-06 покриті автоматичними тестами та перевірені сценаріями клієнта (58 тестів, 0 помилок). NFR-01 потребує окремого вимірювання на цільовому середовищі. Спринт S3 додає фасад `EnergyApiClient`/`ApiResponse` і пункт меню 12 (System Summary).
+У L8 пройшли 64 автоматичні тести, зокрема регресії UC-02. Результати й покриття наведено в [підсумку QA](process/qa-summary.md). NFR-01 потребує окремого вимірювання в цільовому середовищі.
