@@ -172,8 +172,8 @@ public class EnergyService
             var readings = _store.GetReadings(meter.Id);
             totalReadings += readings.Count;
 
-            var firstReading = readings.FirstOrDefault();
-            var lastReading = readings.LastOrDefault();
+            var firstReading = readings.Count > 0 ? readings[0] : null;
+            var lastReading = readings.Count > 0 ? readings[^1] : null;
             var totalConsumption = readings.Count >= 2 && firstReading is not null && lastReading is not null
                 ? (lastReading.Value - firstReading.Value) * meter.Coefficient
                 : 0m;
