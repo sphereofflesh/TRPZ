@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="320" viewBox="0 0 820 320" font-family="Arial, sans-serif">
+  <rect width="820" height="320" fill="#ffffff" />
+
+  <!-- Meter Class Box -->
+  <rect x="30" y="30" width="310" height="255" fill="#f8fafc" stroke="#1e293b" stroke-width="2" rx="4" />
+  <line x1="30" y1="70" x2="340" y2="70" stroke="#1e293b" stroke-width="2" />
+  <text x="185" y="56" font-size="18" font-weight="bold" text-anchor="middle" fill="#0f172a">Meter (Таблиця Meters)</text>
+
+  <text x="45" y="100" font-size="14" fill="#0f172a">+ Id: Guid {PK}</text>
+  <text x="45" y="125" font-size="14" fill="#0f172a">+ SerialNumber: string [1..64]</text>
+  <text x="45" y="150" font-size="14" fill="#0f172a">+ Type: string [1..64]</text>
+  <text x="45" y="175" font-size="14" fill="#0f172a">+ Location: string [1..256]</text>
+  <text x="45" y="200" font-size="14" fill="#0f172a">+ Status: MeterStatus</text>
+  <text x="45" y="225" font-size="14" fill="#0f172a">+ InstalledAt: DateTimeOffset (UTC Ticks)</text>
+  <text x="45" y="250" font-size="14" fill="#0f172a">+ Coefficient: decimal</text>
+  <text x="45" y="273" font-size="14" font-weight="bold" fill="#0369a1">+ Notes: string? [0..500] (Спринт S1)</text>
+
+  <!-- Association Line 1 to 0..* -->
+  <line x1="340" y1="150" x2="480" y2="150" stroke="#1e293b" stroke-width="2.5" />
+  <text x="355" y="140" font-size="15" font-weight="bold" fill="#0f172a">1</text>
+  <text x="440" y="140" font-size="15" font-weight="bold" fill="#0f172a">0..*</text>
+  <text x="410" y="172" font-size="13" text-anchor="middle" fill="#475569">має показники</text>
+
+  <!-- MeterReading Class Box -->
+  <rect x="480" y="55" width="310" height="190" fill="#f8fafc" stroke="#1e293b" stroke-width="2" rx="4" />
+  <line x1="480" y1="95" x2="790" y2="95" stroke="#1e293b" stroke-width="2" />
+  <text x="635" y="81" font-size="17" font-weight="bold" text-anchor="middle" fill="#0f172a">MeterReading (MeterReadings)</text>
+
+  <text x="495" y="125" font-size="14" fill="#0f172a">+ Id: Guid {PK}</text>
+  <text x="495" y="150" font-size="14" fill="#0f172a">+ MeterId: Guid {FK -&gt; Meters.Id}</text>
+  <text x="495" y="175" font-size="14" fill="#0f172a">+ RecordedAt: DateTimeOffset {UQ}</text>
+  <text x="495" y="200" font-size="14" fill="#0f172a">+ Value: decimal</text>
+  <text x="495" y="228" font-size="12" fill="#475569">UQ Index: (MeterId, RecordedAt)</text>
+</svg>
