@@ -166,9 +166,18 @@ public class Program
 
         Console.Write("Дата та час (ISO 8601, наприклад 2026-06-01T12:00:00Z, залиште порожнім для поточного часу): ");
         var timeInput = Console.ReadLine()?.Trim();
-        DateTimeOffset recordedAt = string.IsNullOrWhiteSpace(timeInput)
-            ? DateTimeOffset.UtcNow
-            : DateTimeOffset.Parse(timeInput, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        DateTimeOffset recordedAt;
+        if (string.IsNullOrWhiteSpace(timeInput))
+        {
+            recordedAt = DateTimeOffset.UtcNow;
+        }
+        else if (!DateTimeOffset.TryParse(timeInput, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out recordedAt))
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine("Некоректний формат дати та часу (очікується ISO 8601, наприклад 2026-06-01T12:00:00Z).");
+            Console.ResetColor();
+            return;
+        }
 
         Console.Write("Значення показника: ");
         var valInput = Console.ReadLine()?.Trim();
@@ -334,26 +343,26 @@ public class Program
         var serial = $"DEMO-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
 
         Console.WriteLine("\n[КРОК 1] Реєстрація нового лічильника в SQLite (UC-02, FR-02, Спринт S1)");
-        var regRes = await apiClient.RegisterMeterAsync(serial, "Електроенергія", "вул. Грушевського, 4, кв. 10", 1.5m, DateTimeOffset.Parse("2026-01-01T00:00:00Z"), "Двозонний лічильник день/ніч (Спринт S1)");
+        var regRes = await apiClient.RegisterMeterAsync(serial, "Електроенергія", "вул. Грушевського, 4, кв. 10", 1.5m, DateTimeOffset.Parse("2026-01-01T00:00:00Z", CultureInfo.InvariantCulture), "Двозонний лічильник день/ніч (Спринт S1)");
         ShowApiResponse(regRes);
         if (!regRes.IsSuccess)
             return;
         var meterId = regRes.Deserialize<RegisteredMeter>()!.Id;
 
         Console.WriteLine("\n[КРОК 2] Внесення першого базового показника 1200 (UC-01, FR-01, AC-01)");
-        var res1 = await apiClient.SubmitReadingAsync(meterId, DateTimeOffset.Parse("2026-06-01T00:00:00Z"), 1200.0m);
+        var res1 = await apiClient.SubmitReadingAsync(meterId, DateTimeOffset.Parse("2026-06-01T00:00:00Z", CultureInfo.InvariantCulture), 1200.0m);
         ShowApiResponse(res1);
 
         Console.WriteLine("\n[КРОК 3] Внесення другого показника 1260 на 01.07.2026 (UC-01, AC-01)");
-        var res2 = await apiClient.SubmitReadingAsync(meterId, DateTimeOffset.Parse("2026-07-01T00:00:00Z"), 1260.0m);
+        var res2 = await apiClient.SubmitReadingAsync(meterId, DateTimeOffset.Parse("2026-07-01T00:00:00Z", CultureInfo.InvariantCulture), 1260.0m);
         ShowApiResponse(res2);
 
         Console.WriteLine("\n[КРОК 4] Спроба внести показник із повторною/ранішою датою 01.06.2026 (AC-02, NFR-02)");
-        var resInvDate = await apiClient.SubmitReadingAsync(meterId, DateTimeOffset.Parse("2026-06-01T00:00:00Z"), 1300.0m);
+        var resInvDate = await apiClient.SubmitReadingAsync(meterId, DateTimeOffset.Parse("2026-06-01T00:00:00Z", CultureInfo.InvariantCulture), 1300.0m);
         ShowApiResponse(resInvDate);
 
         Console.WriteLine("\n[КРОК 5] Спроба внести менший показник 1199 на 01.08.2026 (AC-03, NFR-02)");
-        var resLower = await apiClient.SubmitReadingAsync(meterId, DateTimeOffset.Parse("2026-08-01T00:00:00Z"), 1199.0m);
+        var resLower = await apiClient.SubmitReadingAsync(meterId, DateTimeOffset.Parse("2026-08-01T00:00:00Z", CultureInfo.InvariantCulture), 1199.0m);
         ShowApiResponse(resLower);
 
         Console.WriteLine("\n[КРОК 6] Перевірка історії (UC-04, FR-04): стан даних залишився незмінним (2 записи)");
@@ -377,14 +386,14 @@ public class Program
         ShowApiResponse(decRes);
 
         Console.WriteLine("\n[КРОК 11] Демонстрація S2: спроба внести показник у виведений лічильник (UC-03 відмова)");
-        var resDec = await apiClient.SubmitReadingAsync(meterId, DateTimeOffset.Parse("2026-08-01T00:00:00Z"), 1300.0m);
+        var resDec = await apiClient.SubmitReadingAsync(meterId, DateTimeOffset.Parse("2026-08-01T00:00:00Z", CultureInfo.InvariantCulture), 1300.0m);
         ShowApiResponse(resDec);
 
         // US-02 S2 Demo
         Console.WriteLine("\n[КРОК 12] Спринт S2: Запуск демонстрації Maintenance (US-02)");
         var s2Serial = $"{serial}-S2";
         Console.WriteLine($"\n[КРОК 12a] Спринт S2: Реєстрація лічильника {s2Serial} для сервісу повірки");
-        var regS2Res = await apiClient.RegisterMeterAsync(s2Serial, "Електроенергія", "вул. Грушевського, 4, кв. 10", 1.5m, DateTimeOffset.Parse("2026-01-01T00:00:00Z"), "Лічильник для демонстрації US-02");
+        var regS2Res = await apiClient.RegisterMeterAsync(s2Serial, "Електроенергія", "вул. Грушевського, 4, кв. 10", 1.5m, DateTimeOffset.Parse("2026-01-01T00:00:00Z", CultureInfo.InvariantCulture), "Лічильник для демонстрації US-02");
         ShowApiResponse(regS2Res);
         if (!regS2Res.IsSuccess)
             return;
@@ -399,7 +408,7 @@ public class Program
         ShowApiResponse(susRes);
 
         Console.WriteLine("\n[КРОК 12d] Спринт S2: Спроба внести показник у призупинений лічильник (409 Conflict meter_suspended)");
-        var blockRes = await apiClient.SubmitReadingAsync(s2MeterId, DateTimeOffset.Parse("2026-08-02T00:00:00Z"), 1300.0m);
+        var blockRes = await apiClient.SubmitReadingAsync(s2MeterId, DateTimeOffset.Parse("2026-08-02T00:00:00Z", CultureInfo.InvariantCulture), 1300.0m);
         ShowApiResponse(blockRes);
 
         Console.WriteLine("\n[КРОК 12e] Спринт S2: Відновлення після повірки (Restore)");
