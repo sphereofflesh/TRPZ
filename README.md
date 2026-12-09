@@ -97,21 +97,19 @@ $env:ConnectionStrings__Energy = "Data Source=$env:TEMP\trpz-test-$([guid]::NewG
 dotnet test Labka.sln
 ```
 
-Набір містить тести правил показників, API, SQLite між окремими контекстами, сценаріїв пошуку US-01, інтеграційні тести US-02 (`MaintenanceServiceTests`), тести US-04 (`SystemSummaryTests`) та тести клієнтського фасаду (`EnergyApiClientTests`).
+Набір містить тести правил показників, API, SQLite між окремими контекстами, сценаріїв пошуку US-01, інтеграційні тести US-02 (`MaintenanceServiceTests`), тести US-04 (`SystemSummaryTests`), тести клієнтського фасаду (`EnergyApiClientTests`), регресійні тести `DuplicateSerialDefectTests` та стабілізаційні тести `QualityStabilizationTests` (**67 тестів**).
 
-У L8 додано регресійні тести для дубліката номера й меж довжини полів UC-02. GitHub Actions збирає покриття Coverlet і публікує файл Cobertura в артефакті `coverage-report`. Результати й команда для повторення наведені в [підсумку QA](docs/process/qa-summary.md).
+У L8 додано регресійні тести для дубліката номера й меж довжини полів UC-02; GitHub Actions збирає покриття Coverlet (`coverage-report`). У L9 додано профіль якості, статичний аналіз (`.NET Analyzers` + скрипт `scripts/run-sonar.ps1`) і план перевірки швидкодії в Apache JMeter (`docs/quality/jmeter/history.jmx` + `scripts/seed-jmeter-db.*`).
 
 ## 6. Документація та автори
 
-- [Правила Kanban](docs/process/kanban.md) і [журнал подій L8](docs/process/flow-events.csv).
-- `docs/sprints/s1.md` — планування, виконання й ретроспектива S1.
-- `docs/sprints/s2.md` — планування, виконання й ретроспектива S2.
-- `docs/sprints/s3.md` — планування, виконання й ретроспектива S3.
+- [Правила Kanban](docs/process/kanban.md), [журнал подій L8](docs/process/flow-events.csv) і [підсумок QA L8](docs/process/qa-summary.md).
+- [Профіль якості (ЛР №9)](docs/quality/profile.md), [результати статичного аналізу](docs/quality/evidence/static-results.md) та [готовність v2.1.0-rc.2](docs/quality/release-readiness.md).
+- `docs/models/components.md` — діаграма компонентів операції читання історії (JMeter).
+- `docs/sprints/s1.md`, `docs/sprints/s2.md`, `docs/sprints/s3.md` — планування, виконання й ретроспективи спринтів S1–S3.
 - `docs/traceability.md` — матриця простежуваності вимог (FR-01..FR-06, US-01..US-04, NFR).
-- `docs/design.md` — архітектурні рішення, модель даних, ORM-відображення, нововведення S2/S3.
-- `docs/models/implementation.md` — модель реалізації (S3).
-- `docs/sequences/UC-01-reading-sequence.md` — діаграма послідовності внесення показника (з перевіркою `Suspended`).
-- `docs/sequences/US-02-maintenance-sequence.md` — діаграма послідовності призупинення/відновлення та `MaintenanceLogs`.
+- `docs/design.md` і `docs/models/implementation.md` — архітектурні рішення, ORM-відображення, діаграма класів `v2.0.0`.
+- `docs/sequences/UC-01-reading-sequence.md`, `UC-02-register-sequence.md`, `US-02-maintenance-sequence.md` — діаграми послідовності.
 
-- **Ткаченко Богдан** (`sphereofflesh`) — серверна архітектура, EF Core, міграції, сховища SQLite та In-Memory, серверна частина US-02 і US-04, реалізація й тести фасаду `EnergyApiClient`.
-- **Трофименко Арсеній** — клієнтські сценарії та інтеграційні тести S1/S2, підключення фасаду в меню й демонстрації, пункт 12 (US-04), документація S1–S3.
+- **Ткаченко Богдан** (`sphereofflesh`) — серверна архітектура, EF Core, міграції, сховища SQLite та In-Memory, серверна частина US-02 і US-04, виправлення дублікатів та попереджень статичного аналізу (`CA1826`, `CA1852`, `CA1305`), реалізація й тести фасаду `EnergyApiClient`.
+- **Трофименко Арсеній** — клієнтські сценарії та інтеграційні тести S1/S2, підключення фасаду в меню й демонстрації, пункт 12 (US-04), Канбан, профіль якості та JMeter/SonarQube артефакти, документація S1–L9.
