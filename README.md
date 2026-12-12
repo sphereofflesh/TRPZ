@@ -1,6 +1,6 @@
-# Система обліку енергоресурсів ОСББ (v2.1.0-rc.1)
+# Система обліку енергоресурсів ОСББ (v2.1.0)
 
-Навчальний програмний комплекс для обліку лічильників, фіксації показників і розрахунку споживання енергоресурсів. Спринт S1 додає збереження даних у SQLite та пошук і фільтрацію лічильників. Спринт S2 додає можливість тимчасового призупинення лічильника на повірку, відновлення його роботи та перегляд журналу обслуговування. Спринт S3 рефакторить консольний клієнт через фасад `EnergyApiClient` та додає перегляд системного зведення (US-04 / FR-06).
+Навчальний програмний комплекс для обліку лічильників, фіксації показників і розрахунку споживання енергоресурсів. Спринти S1–S3 додали постійне збереження у SQLite, пошук і обслуговування лічильників та системне зведення. Випуск v2.1.0 містить клієнтський інтерфейс `Labka.TelegramBot`, який працює локально без токена або підключається до Telegram Bot API за наявності `TELEGRAM_BOT_TOKEN`.
 
 ## 1. Склад проєкту
 
@@ -8,6 +8,7 @@
 - `SqliteEnergyStore` — основне сховище з EF Core та SQLite; міграції розміщені в `Labka/Migrations/`.
 - `InMemoryEnergyStore` — альтернативне сховище в оперативній пам'яті для відповідного режиму конфігурації.
 - `Labka.Client` — консольний клієнт з україномовним меню; HTTP-взаємодію інкапсульовано у фасаді `EnergyApiClient` (`Labka.Client/Services/`).
+- `Labka.TelegramBot` — легкий вебінтерфейс Telegram із кнопками; без токена працює локально на `http://localhost:5088`, а з `TELEGRAM_BOT_TOKEN` підключається до Telegram Bot API.
 - `tests/Labka.Tests` — xUnit-модульні та інтеграційні тести, зокрема для SQLite, US-01, US-02, US-04 та клієнтського фасаду.
 - `docs/` — вимоги, сценарії, проєктна документація, план тестування, RTM та записи спринтів `docs/sprints/s1.md`, `docs/sprints/s2.md`, `docs/sprints/s3.md`.
 
@@ -97,12 +98,14 @@ $env:ConnectionStrings__Energy = "Data Source=$env:TEMP\trpz-test-$([guid]::NewG
 dotnet test Labka.sln
 ```
 
-Набір містить тести правил показників, API, SQLite між окремими контекстами, сценаріїв пошуку US-01, інтеграційні тести US-02 (`MaintenanceServiceTests`), тести US-04 (`SystemSummaryTests`), тести клієнтського фасаду (`EnergyApiClientTests`), регресійні тести `DuplicateSerialDefectTests` та стабілізаційні тести `QualityStabilizationTests` (**67 тестів**).
+Набір містить тести правил показників, API, SQLite між окремими контекстами, сценаріїв пошуку US-01, інтеграційні тести US-02 (`MaintenanceServiceTests`), тести US-04 (`SystemSummaryTests`), тести клієнтського фасаду (`EnergyApiClientTests`), регресійні тести `DuplicateSerialDefectTests`, стабілізаційні тести `QualityStabilizationTests` і Telegram-обробника (`TelegramBotHandlerTests`) — **70 тестів**.
 
 У L8 додано регресійні тести для дубліката номера й меж довжини полів UC-02; GitHub Actions збирає покриття Coverlet (`coverage-report`). У L9 додано профіль якості, статичний аналіз (`.NET Analyzers` + скрипт `scripts/run-sonar.ps1`) і план перевірки швидкодії в Apache JMeter (`docs/quality/jmeter/history.jmx` + `scripts/seed-jmeter-db.*`).
 
 ## 6. Документація та автори
 
+- [Примітки до випуску v2.1.0 і підсумок ЛР №10](docs/release/v2.1.0.md), [інструкція дистрибутива](artifacts/v2.1.0/INSTRUCTIONS.txt) та [діаграма розгортання](docs/models/deployment.md).
+- Скрипти пакування: [PowerShell](scripts/publish-release.ps1) і [Bash](scripts/publish-release.sh).
 - [Правила Kanban](docs/process/kanban.md), [журнал подій L8](docs/process/flow-events.csv) і [підсумок QA L8](docs/process/qa-summary.md).
 - [Профіль якості (ЛР №9)](docs/quality/profile.md), [результати статичного аналізу](docs/quality/evidence/static-results.md) та [готовність v2.1.0-rc.2](docs/quality/release-readiness.md).
 - `docs/models/components.md` — діаграма компонентів операції читання історії (JMeter).
@@ -111,5 +114,5 @@ dotnet test Labka.sln
 - `docs/design.md` і `docs/models/implementation.md` — архітектурні рішення, ORM-відображення, діаграма класів `v2.0.0`.
 - `docs/sequences/UC-01-reading-sequence.md`, `UC-02-register-sequence.md`, `US-02-maintenance-sequence.md` — діаграми послідовності.
 
-- **Ткаченко Богдан** (`sphereofflesh`) — серверна архітектура, EF Core, міграції, сховища SQLite та In-Memory, серверна частина US-02 і US-04, виправлення дублікатів та попереджень статичного аналізу (`CA1826`, `CA1852`, `CA1305`), реалізація й тести фасаду `EnergyApiClient`.
-- **Трофименко Арсеній** — клієнтські сценарії та інтеграційні тести S1/S2, підключення фасаду в меню й демонстрації, пункт 12 (US-04), Канбан, профіль якості та JMeter/SonarQube артефакти, документація S1–L9.
+- **Ткаченко Богдан** (`sphereofflesh`) — серверна архітектура, EF Core, міграції, сховища SQLite та In-Memory, серверна частина US-02 і US-04, виправлення дублікатів та попереджень статичного аналізу (`CA1826`, `CA1852`, `CA1305`), реалізація й тести фасаду `EnergyApiClient`; у ЛР №10 — `Labka.TelegramBot`, його обробник і тести, скрипти пакування та складання дистрибутива.
+- **Трофименко Арсеній** — клієнтські сценарії та інтеграційні тести S1/S2, підключення фасаду в меню й демонстрації, пункт 12 (US-04), Канбан, профіль якості та JMeter/SonarQube артефакти, документація S1–L9; у ЛР №10 — UML-діаграма розгортання, документація релізу, Таблиця 10.1 і README.
