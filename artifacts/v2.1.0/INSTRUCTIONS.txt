@@ -1,0 +1,80 @@
+================================================================================
+EnergyAccounting v2.1.0 — Інструкція зі встановлення та запуску
+================================================================================
+
+Версія: v2.1.0
+Пакет: energy-accounting-v2.1.0.zip
+
+1. Склад дистрибутива
+---------------------
+- api/               — зібраний сервер Web API (Labka.dll та залежності, SQLite + EF Core)
+- client/            — зібраний консольний клієнт (Labka.Client.dll та залежності)
+- telegram-bot/      — Telegram-бот інтерфейс (Labka.TelegramBot.dll + wwwroot Telegram UI)
+- INSTRUCTIONS.txt   — ця інструкція із запуску та перевірки
+
+2. Вимоги до середовища
+-----------------------
+- Операційна система: Linux x64 або Windows 10/11 x64
+- Середовище виконання: .NET 8.0 Runtime (ASP.NET Core Runtime 8.0 для api/ та telegram-bot/)
+  Перевірка: dotnet --list-runtimes
+
+3. Підготовка каталогу розгортання та бази даних
+------------------------------------------------
+Розпакуйте архів у окремий каталог розгортання (наприклад, /opt/energy-v2.1.0 або C:\deploy\energy-v2.1.0).
+Створіть окремий каталог для файлу бази даних SQLite, щоб зберегти дані при оновленні або відкаті:
+- Linux:   mkdir -p /var/lib/energy-v2.1.0
+- Windows: mkdir C:\deploy\energy-data
+
+Сервер автоматично застосовує міграції EF Core (InitialCreate, AddMaintenanceLogs) при старті.
+Якщо файл бази даних не існує, його буде створено автоматично.
+
+4. Запуск сервера (Web API)
+---------------------------
+Задайте рядок підключення через змінну середовища ConnectionStrings__Energy та запустіть Labka.dll:
+
+Linux (bash):
+  export ConnectionStrings__Energy="Data Source=/var/lib/energy-v2.1.0/energy.db"
+  dotnet ./api/Labka.dll --urls "http://localhost:5052"
+
+Windows (PowerShell):
+  $env:ConnectionStrings__Energy = "Data Source=C:\deploy\energy-data\energy.db"
+  dotnet .\api\Labka.dll --urls "http://localhost:5052"
+
+5. Запуск клієнтського інтерфейсу
+---------------------------------
+Варіант A — Telegram-бот інтерфейс (рекомендовано для візуальної демонстрації):
+1) Автономний режим БЕЗ токена і БЕЗ інтернету (локальний Telegram UI у браузері):
+   Linux (bash):
+     export API_BASE_URL="http://localhost:5052/"
+     dotnet ./telegram-bot/Labka.TelegramBot.dll --urls "http://localhost:5088"
+   Windows (PowerShell):
+     $env:API_BASE_URL = "http://localhost:5052/"
+     dotnet .\telegram-bot\Labka.TelegramBot.dll --urls "http://localhost:5088"
+   Після запуску відкрийте у браузері: http://localhost:5088
+
+2) Реальний Telegram-бот через безкоштовний токен @BotFather:
+   Linux (bash):
+     export API_BASE_URL="http://localhost:5052/"
+     export TELEGRAM_BOT_TOKEN="<безкоштовний_токен_від_BotFather>"
+     dotnet ./telegram-bot/Labka.TelegramBot.dll --urls "http://localhost:5088"
+   Windows (PowerShell):
+     $env:API_BASE_URL = "http://localhost:5052/"
+     $env:TELEGRAM_BOT_TOKEN = "<безкоштовний_токен_від_BotFather>"
+     dotnet .\telegram-bot\Labka.TelegramBot.dll --urls "http://localhost:5088"
+
+Варіант B — Консольний клієнт:
+  Linux:   API_BASE_URL="http://localhost:5052/" dotnet ./client/Labka.Client.dll
+  Windows: $env:API_BASE_URL = "http://localhost:5052/"; dotnet .\client\Labka.Client.dll
+
+6. Перевірка працездатності та відкат до v2.0.0
+-----------------------------------------------
+1) У Telegram-боті (або консольному клієнті) виконайте реєстрацію лічильника, внесення показника та перегляд System Summary.
+2) Переконайтеся, що повторна реєстрація з існуючим серійним номером відхиляється з кодом 409 (duplicate_serial_number).
+3) Для перевірки збереження стану зупиніть сервер (Ctrl+C), запустіть його знову з тією ж БД і перевірте збережені записи.
+4) Перед оновленням або відкатом зупиніть сервер, створіть резервну копію файлу *.db (з урахуванням WAL-журналу) і перенаправте запуск на попередню сумісну версію v2.0.0 з тією ж БД (схема міграцій сумісна).
+
+7. Відомі обмеження версії v2.1.0
+---------------------------------
+- Складання є framework-dependent: на цільовій машині має бути встановлений .NET 8.0 / ASP.NET Core 8.0 Runtime.
+- Для роботи реального Telegram Bot API потрібен вихід в інтернет та безкоштовний токен від @BotFather; без токена працює локальний веб-інтерфейс Telegram UI на http://localhost:5088.
+- Локальне однокористувацьке сховище SQLite не призначене для висококонкурентного багатосерверного розгортання.

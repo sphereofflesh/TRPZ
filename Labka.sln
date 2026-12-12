@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Labka.Tests", "tests\Labka.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Labka.Client", "Labka.Client\Labka.Client.csproj", "{A6527362-E0A5-442E-BA5D-505C0DA7CBB0}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Labka.TelegramBot", "Labka.TelegramBot\Labka.TelegramBot.csproj", "{0BAF219B-A1E3-4D82-A990-9CDDE0C733AB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -32,6 +34,10 @@ Global
 		{A6527362-E0A5-442E-BA5D-505C0DA7CBB0}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A6527362-E0A5-442E-BA5D-505C0DA7CBB0}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A6527362-E0A5-442E-BA5D-505C0DA7CBB0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{0BAF219B-A1E3-4D82-A990-9CDDE0C733AB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0BAF219B-A1E3-4D82-A990-9CDDE0C733AB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0BAF219B-A1E3-4D82-A990-9CDDE0C733AB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0BAF219B-A1E3-4D82-A990-9CDDE0C733AB}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{7763CA73-1F29-4376-8403-D89D0EF5D979} = {35039BA3-B954-4EBE-BF40-36DB3A499546}
